@@ -54,8 +54,16 @@ export async function seedTestData() {
   db.prepare("INSERT OR IGNORE INTO master_priorities (id,name) VALUES (1,'LOW')").run();
   db.prepare("INSERT OR IGNORE INTO master_priorities (id,name) VALUES (2,'MEDIUM')").run();
 
-  db.prepare("INSERT OR IGNORE INTO master_task_types (id,name) VALUES (1,'Tambah BIN')").run();
-  db.prepare("INSERT OR IGNORE INTO master_task_types (id,name) VALUES (2,'Cycle Count')").run();
+  db.prepare("INSERT OR IGNORE INTO master_task_types (id,name,code,category,default_unit,requires_quantity,allows_custom_name,display_order) VALUES (1,'Tambah BIN','ADD_BIN','BIN','BIN',0,0,1)").run();
+  db.prepare("INSERT OR IGNORE INTO master_task_types (id,name,code,category,default_unit,requires_quantity,allows_custom_name,display_order) VALUES (2,'Cycle Count','CYCLE_COUNT','COUNT','LOCATION',0,0,2)").run();
+
+  // TASK 002: default productivity rules so ticket completion resolves a rule.
+  const nowIsoFx = new Date().toISOString().replace('T',' ').slice(0,19);
+  const prioFx = JSON.stringify({ LOW:100, MEDIUM:100, HIGH:150, CRITICAL:200 });
+  const insRuleFx = db.prepare('INSERT INTO productivity_rules (name,task_type_id,unit,points_per_unit,base_points,priority_multiplier,sla_bonus_percent,sla_penalty_percent,effective_from,version,is_active,created_by) VALUES (?,?,?,?,?,?,?,?,?,1,1,(SELECT id FROM users WHERE role_id=(SELECT id FROM roles WHERE name=?) LIMIT 1))');
+  insRuleFx.run('Tambah BIN default', 1, 'BIN', 100, 0, prioFx, 10, -20, nowIsoFx, 'super_user');
+  insRuleFx.run('Cycle Count default', 2, 'LOCATION', 100, 0, prioFx, 10, -20, nowIsoFx, 'super_user');
+  insRuleFx.run('Global base', null, 'TICKET', 0, 100, prioFx, 0, 0, nowIsoFx, 'super_user');
 
   db.prepare("INSERT OR IGNORE INTO warehouses (id,name) VALUES (1,'WH Utama')").run();
   db.prepare("INSERT OR IGNORE INTO areas (id,warehouse_id,name) VALUES (1,1,'Area A')").run();

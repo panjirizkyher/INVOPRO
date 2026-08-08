@@ -11,10 +11,10 @@ const warehouses = [
 const departments = ['Receiving', 'Inventory', 'Quality', 'Engineering'];
 const areas = ['A — Area A - Rack', 'B — Area B - Rack', 'C — Area C - Shelf'];
 const taskTypes = [
-  { id: 5, label: 'Tambah BIN' },
-  { id: 6, label: 'Relokasi Barang' },
-  { id: 7, label: 'Cycle Count' },
-  { id: 8, label: 'Stock Opname' },
+  { id: 5, label: 'Tambah BIN', defaultUnit: 'BIN', requiresQuantity: true },
+  { id: 6, label: 'Relokasi Barang', defaultUnit: 'LOCATION', requiresQuantity: true },
+  { id: 7, label: 'Cycle Count', defaultUnit: 'LOCATION', requiresQuantity: true },
+  { id: 8, label: 'Stock Opname', defaultUnit: 'LOCATION', requiresQuantity: true },
 ];
 const priorities = [
   { id: 1, label: 'Low' },
@@ -30,9 +30,12 @@ export default function CreateTicket() {
   const [warehouseId, setWarehouseId] = useState(warehouses[0].id);
   const [taskTypeId, setTaskTypeId] = useState(taskTypes[0].id);
   const [priorityId, setPriorityId] = useState(priorities[1].id);
+  const [quantity, setQuantity] = useState('');
+  const [unit, setUnit] = useState(taskTypes[0].defaultUnit);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const selectedTask = taskTypes.find((t) => t.id === taskTypeId);
 
   const createTicket = async () => {
     if (!description.trim()) return setError('Deskripsi ticket harus diisi.');
@@ -46,6 +49,8 @@ export default function CreateTicket() {
         warehouse_id: warehouseId,
         department_id: 1,
         area_id: 1,
+        quantity: quantity === '' ? null : Number(quantity),
+        unit,
       });
       navigate('/tickets');
     } catch (e:any) {
@@ -96,9 +101,28 @@ export default function CreateTicket() {
           </div>
           <div className='field-group'>
             <label>Jenis Task</label>
-            <select value={taskTypeId} onChange={(e) => setTaskTypeId(Number(e.target.value))}>
+            <select value={taskTypeId} onChange={(e) => {
+              const id = Number(e.target.value);
+              setTaskTypeId(id);
+              const t = taskTypes.find((x) => x.id === id);
+              if (t) setUnit(t.defaultUnit);
+            }}>
               {taskTypes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
+          </div>
+          <div className='field-group'>
+            <label>Quantity{selectedTask?.requiresQuantity ? ' *' : ''}</label>
+            <input
+              type='number'
+              min={0}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              placeholder={selectedTask?.requiresQuantity ? 'Wajib diisi' : 'Opsional'}
+            />
+          </div>
+          <div className='field-group'>
+            <label>Unit</label>
+            <input type='text' value={unit} onChange={(e) => setUnit(e.target.value)} readOnly />
           </div>
           <div className='field-group'>
             <label>Prioritas</label>

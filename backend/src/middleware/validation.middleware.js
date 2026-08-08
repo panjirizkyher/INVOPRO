@@ -31,8 +31,21 @@ const RULES = {
     isNil(v) || String(v).length <= n ? null : `maksimal ${n} karakter`,
 };
 
+function resolveRule(rule) {
+  if (typeof rule === 'function') return rule;
+  if (RULES[rule]) return RULES[rule];
+  // support "fn:arg" syntax e.g. minLength:3
+  const idx = typeof rule === 'string' ? rule.indexOf(':') : -1;
+  if (idx > -1) {
+    const name = rule.slice(0, idx);
+    const arg = rule.slice(idx + 1);
+    if (RULES[name] && RULES[name].length >= 1) return RULES[name](arg);
+  }
+  return null;
+}
+
 /**
- * schema: { field: [rule, ...] }  where rule is a key of RULES or a function
+ * schema: { field: [rule, ...] }  where rule is a key of RULES, "fn:arg", or a function
  * source: 'body' | 'params' | 'query'
  */
 export function validate(schema, source = 'body') {
@@ -42,7 +55,7 @@ export function validate(schema, source = 'body') {
 
     for (const [field, rules] of Object.entries(schema)) {
       for (const rule of rules) {
-        const fn = typeof rule === 'function' ? rule : RULES[rule];
+        const fn = typeof rule === 'function' ? rule : resolveRule(rule);
         if (!fn) continue;
         const msg = fn(data[field]);
         if (msg) {

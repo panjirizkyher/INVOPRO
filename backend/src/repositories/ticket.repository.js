@@ -68,8 +68,9 @@ export function insert(data) {
     .prepare(
       `INSERT INTO tickets
          (ticket_no, description, reporter_id, warehouse_id, area_id,
-          task_type_id, priority_id, status_id, sla_minutes, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+          task_type_id, priority_id, status_id, sla_minutes, quantity, unit,
+          created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
     )
     .run(
       data.ticket_no,
@@ -81,6 +82,8 @@ export function insert(data) {
       data.priority_id,
       data.status_id,
       data.sla_minutes ?? null,
+      data.quantity ?? null,
+      data.unit ?? null,
       ts,
       ts
     );

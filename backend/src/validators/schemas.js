@@ -29,7 +29,17 @@ export const assignSchema = {
   assignee_id: ['positiveInt'],
 };
 
+export const createRuleSchema = {
+  name: ['required', 'string', 'minLength:3'],
+  task_type_id: ['positiveInt'],
+  unit: ['string'],
+  points_per_unit: ['number'],
+  base_points: ['number'],
+  sla_bonus_percent: ['number'],
+  sla_penalty_percent: ['number'],
+};
+
 export default {
   loginSchema, createTicketSchema, updateTicketSchema,
-  idParamSchema, commentSchema, assignSchema,
+  idParamSchema, commentSchema, assignSchema, createRuleSchema,
 };

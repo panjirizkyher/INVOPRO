@@ -88,6 +88,10 @@ CREATE TABLE IF NOT EXISTS tickets (
   processing_seconds INTEGER,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
+  -- TASK 002: operational quantity + unit (PRD §24)
+  quantity REAL,
+  unit TEXT,
+  is_overdue INTEGER DEFAULT 0,
   FOREIGN KEY (reporter_id) REFERENCES users(id),
   FOREIGN KEY (department_id) REFERENCES master_departments(id),
   FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
@@ -170,6 +174,90 @@ CREATE TABLE IF NOT EXISTS config_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, table_name TEXT, record_id INTEGER, field TEXT, old_val TEXT, new_val TEXT,
   changed_by INTEGER, created_at TEXT DEFAULT (datetime('now'))
 );
+`);
+
+// ---- TASK 002: schema evolution helpers (idempotent) ----
+function addColumnIfMissing(table, col, ddl) {
+  const has = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+  if (!has) db.exec(ddl);
+}
+
+// ---- TASK 002: evolve tickets with operational quantity (PRD §24) ----
+addColumnIfMissing('tickets', 'quantity', `ALTER TABLE tickets ADD COLUMN quantity REAL`);
+addColumnIfMissing('tickets', 'unit', `ALTER TABLE tickets ADD COLUMN unit TEXT`);
+addColumnIfMissing('tickets', 'is_overdue', `ALTER TABLE tickets ADD COLUMN is_overdue INTEGER DEFAULT 0`);
+
+// ---- TASK 002: evolve master_task_types with productivity metadata ----
+addColumnIfMissing('master_task_types', 'code', `ALTER TABLE master_task_types ADD COLUMN code TEXT`);
+addColumnIfMissing('master_task_types', 'category', `ALTER TABLE master_task_types ADD COLUMN category TEXT`);
+addColumnIfMissing('master_task_types', 'default_unit', `ALTER TABLE master_task_types ADD COLUMN default_unit TEXT`);
+addColumnIfMissing('master_task_types', 'requires_quantity', `ALTER TABLE master_task_types ADD COLUMN requires_quantity INTEGER DEFAULT 0`);
+addColumnIfMissing('master_task_types', 'allows_custom_name', `ALTER TABLE master_task_types ADD COLUMN allows_custom_name INTEGER DEFAULT 0`);
+addColumnIfMissing('master_task_types', 'display_order', `ALTER TABLE master_task_types ADD COLUMN display_order INTEGER`);
+
+// ---- TASK 002: Productivity Engine schema (PRD §33, §42) ----
+// Points stored as INTEGER centi-points (1 point = 100) to avoid float drift.
+db.exec(`
+CREATE TABLE IF NOT EXISTS productivity_rules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  task_type_id INTEGER,                -- NULL = global rule
+  unit TEXT,                           -- BIN / LOCATION / ITEM / CASE / TICKET
+  points_per_unit INTEGER DEFAULT 0,   -- centi-points per unit
+  base_points INTEGER DEFAULT 0,       -- centi-points fixed
+  min_points INTEGER,
+  max_points INTEGER,
+  priority_multiplier TEXT,            -- JSON {"CRITICAL":200,"HIGH":150,...} in centi form
+  sla_bonus_percent REAL DEFAULT 0,
+  sla_penalty_percent REAL DEFAULT 0,
+  effective_from TEXT NOT NULL,
+  effective_to TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  is_active INTEGER DEFAULT 1,
+  created_by INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (task_type_id) REFERENCES master_task_types(id)
+);
+CREATE INDEX IF NOT EXISTS idx_prod_rules_tt ON productivity_rules(task_type_id, effective_from, effective_to);
+CREATE INDEX IF NOT EXISTS idx_prod_rules_active ON productivity_rules(is_active, effective_from);
+
+CREATE TABLE IF NOT EXISTS productivity_transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  source_type TEXT NOT NULL DEFAULT 'TICKET',
+  source_id INTEGER NOT NULL,
+  ticket_id INTEGER,
+  task_type_id INTEGER,
+  warehouse_id INTEGER,
+  area_id INTEGER,
+  priority_id INTEGER,
+  quantity REAL,
+  unit TEXT,
+  rule_id INTEGER NOT NULL,
+  rule_version INTEGER,
+  points_per_unit_snapshot INTEGER,
+  base_points_snapshot INTEGER,
+  priority_multiplier_applied INTEGER DEFAULT 100,
+  sla_adjustment_percent REAL DEFAULT 0,
+  points_earned INTEGER NOT NULL,      -- centi-points
+  calculation_note TEXT,
+  work_started_at TEXT,
+  work_completed_at TEXT,
+  duration_seconds INTEGER,
+  is_within_sla INTEGER,
+  period_date TEXT,                    -- WIB date key
+  calculated_at TEXT DEFAULT (datetime('now')),
+  recalculated_at TEXT,
+  is_void INTEGER DEFAULT 0,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (rule_id) REFERENCES productivity_rules(id),
+  FOREIGN KEY (ticket_id) REFERENCES tickets(id),
+  UNIQUE (source_type, source_id, is_void)
+);
+CREATE INDEX IF NOT EXISTS idx_prod_tx_user_period ON productivity_transactions(user_id, period_date);
+CREATE INDEX IF NOT EXISTS idx_prod_tx_tasktype ON productivity_transactions(task_type_id);
+CREATE INDEX IF NOT EXISTS idx_prod_tx_period ON productivity_transactions(period_date);
+CREATE INDEX IF NOT EXISTS idx_prod_tx_wh_period ON productivity_transactions(warehouse_id, period_date);
 `);
 
 export default db;

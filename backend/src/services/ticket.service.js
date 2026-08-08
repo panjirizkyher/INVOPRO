@@ -10,6 +10,9 @@
 import ticketRepo from '../repositories/ticket.repository.js';
 import masterRepo from '../repositories/masterdata.repository.js';
 import auditRepo from '../repositories/audit.repository.js';
+import prodRepo from '../repositories/productivity.repository.js';
+import prodService from '../services/productivity.service.js';
+import { transaction } from '../config/database.js';
 import { hasPermission } from '../middleware/rbac.middleware.js';
 import {
   canTransition,
@@ -94,6 +97,17 @@ export function createTicket(user, payload, ip = null) {
   const sla = masterRepo.findSlaForTaskType(payload.task_type_id);
   const slaMinutes = sla?.target_minutes ?? null;
 
+  // TASK 002: quantity + unit. Unit defaults from task type if not supplied.
+  const ttMeta = prodRepo.findTaskTypeMeta(payload.task_type_id);
+  let quantity = payload.quantity === undefined || payload.quantity === null ? null : Number(payload.quantity);
+  if (ttMeta && ttMeta.requires_quantity && (quantity === null || Number.isNaN(quantity) || quantity < 0)) {
+    throw new ValidationError('Quantity tidak valid untuk jenis pekerjaan ini.', { quantity: 'wajib ≥ 0' });
+  }
+  if (quantity !== null && quantity < 0) {
+    throw new ValidationError('Quantity tidak boleh negatif.', { quantity: 'negatif' });
+  }
+  const unit = payload.unit || (ttMeta ? ttMeta.default_unit : null);
+
   const now = new Date();
   const datePrefix = now.toISOString().slice(0, 10);
   const seq = ticketRepo.countToday(datePrefix) + 1;
@@ -108,6 +122,8 @@ export function createTicket(user, payload, ip = null) {
     priority_id: payload.priority_id,
     status_id: openStatus.id,
     sla_minutes: slaMinutes,
+    quantity,
+    unit,
   });
 
   ticketRepo.insertHistory({
@@ -220,47 +236,77 @@ export function completeTicket(user, id, ip = null) {
     throw new AuthorizationError('Hanya PIC yang dapat menyelesaikan ticket ini.');
   }
 
+  // TASK 002: required-quantity validation BEFORE any mutation.
+  const ttMeta = prodRepo.findTaskTypeMeta(ticket.task_type_id);
+  if (ttMeta && ttMeta.requires_quantity && (ticket.quantity === null || ticket.quantity === undefined)) {
+    throw new ValidationError(
+      `Ticket jenis "${ttMeta.name}" membutuhkan quantity sebelum diselesaikan.`,
+      { quantity: 'wajib diisi' }
+    );
+  }
+
   const doneStatus = requireStatus(STATUS.DONE);
   const finishTime = nowIso();
 
   // Duration computed here, then written as a literal.
-  // Deriving it inside the UPDATE reads the OLD finish_time (always NULL).
   const durationSeconds = computeDurationSeconds(
     ticket.start_time || ticket.created_at,
     finishTime
   );
 
-  const done = ticketRepo.complete(id, doneStatus.id, finishTime, durationSeconds);
-  if (!done) {
-    throw new ConflictError('Ticket sudah selesai.', 'ALREADY_IN_STATE');
-  }
+  // Resolve the active productivity rule at completion time.
+  // Throws PRODUCTIVITY_RULE_NOT_FOUND if none applies — completion is rejected
+  // (never silently 0 points). TASK 002 §14.
+  const rule = prodService.resolveActiveRule(ticket.task_type_id, finishTime);
 
-  ticketRepo.insertHistory({
-    ticketId: id,
-    userId: user.id,
-    action: 'COMPLETE',
-    fromVal: ticket.status_name,
-    toVal: doneStatus.name,
-  });
+  // Atomic: ticket completion + productivity transaction in one transaction.
+  // If either fails, both roll back (TASK 002 §9, §14).
+  const tx = transaction(() => {
+    const done = ticketRepo.complete(id, doneStatus.id, finishTime, durationSeconds);
+    if (!done) {
+      throw new ConflictError('Ticket sudah selesai.', 'ALREADY_IN_STATE');
+    }
+
+    const result = prodService.createForTicket({
+      ticket,
+      rule,
+      completedAt: finishTime,
+      durationSeconds,
+      slaMinutes: ticket.sla_minutes,
+      user,
+    });
+
+    ticketRepo.insertHistory({
+      ticketId: id,
+      userId: user.id,
+      action: 'COMPLETE',
+      fromVal: ticket.status_name,
+      toVal: doneStatus.name,
+    });
+
+    return { result, finishTime, durationSeconds };
+  })();
+
   auditRepo.insertAudit({
     userId: user.id,
     action: 'COMPLETE_TICKET',
     entity: 'tickets',
     entityId: id,
-    changes: { status_id: doneStatus.id, processing_seconds: durationSeconds },
+    changes: { status_id: doneStatus.id, processing_seconds: tx.durationSeconds },
     ip,
   });
 
-  const fresh = ticketRepo.findById(id);
-  if (fresh.pic_id) {
+  if (tx.result.inserted && tx.result.transaction.pic_id) {
     auditRepo.insertNotification({
-      userId: fresh.pic_id,
+      userId: tx.result.transaction.pic_id,
       type: 'ticket_done',
       refId: id,
-      message: `Ticket ${fresh.ticket_no} selesai.`,
+      message: `Ticket ${ticket.ticket_no} selesai. Poin: ${tx.result.calc.displayPoints}`,
     });
   }
 
+  const fresh = ticketRepo.findById(id);
+  fresh.productivity = tx.result.calc; // include in response for the client to display
   return fresh;
 }
 

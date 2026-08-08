@@ -13,6 +13,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.middleware.js'
 
 import authRoutes from './routes/auth.routes.js';
 import ticketRoutes from './routes/ticket.routes.js';
+import productivityRoutes from './routes/productivity.routes.js';
 
 /**
  * Build the layered API.
@@ -64,6 +65,7 @@ export function createApp({ withAliases = true, withCatchAll = true } = {}) {
   );
   v1.use('/auth', authRoutes);
   v1.use('/tickets', ticketRoutes);
+  v1.use('/productivity', productivityRoutes);
   router.use('/api/v1', v1);
 
   if (withAliases) {

@@ -7,15 +7,18 @@ const PERMISSIONS = [
   'ticket:upload','ticket:assign','ticket:comment',
   'kpi:view_own','kpi:view_team','kpi:view_all','kpi:configure',
   'dashboard:view','dashboard:team','dashboard:productivity','report:view','report:export',
-  'master:view','master:manage','config:system','config:permission','user:manage'
+  'master:view','master:manage','config:system','config:permission','user:manage',
+  // TASK 002: productivity permissions
+  'productivity:view','productivity:rule:view','productivity:rule:create',
+  'productivity:rule:update','productivity:rule:activate'
 ];
 
 const ROLES = [
-  { name:'warehouse_user', label:'Warehouse User', perms:['ticket:create','ticket:view_own','ticket:upload','ticket:comment'] },
-  { name:'inventory_staff', label:'Inventory Staff', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','kpi:view_own'] },
-  { name:'leader', label:'Leader Inventory', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','dashboard:team','report:view'] },
-  { name:'supervisor', label:'Supervisor', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure'] },
-  { name:'admin', label:'Admin', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','master:view','master:manage','user:manage'] },
+  { name:'warehouse_user', label:'Warehouse User', perms:['ticket:create','ticket:view_own','ticket:upload','ticket:comment','productivity:view'] },
+  { name:'inventory_staff', label:'Inventory Staff', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','kpi:view_own','productivity:view'] },
+  { name:'leader', label:'Leader Inventory', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','dashboard:team','report:view','productivity:view','productivity:rule:view'] },
+  { name:'supervisor', label:'Supervisor', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','productivity:view','productivity:rule:view'] },
+  { name:'admin', label:'Admin', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','master:view','master:manage','user:manage','productivity:view','productivity:rule:view','productivity:rule:create','productivity:rule:update','productivity:rule:activate'] },
   { name:'super_user', label:'Super User', perms:[...PERMISSIONS] }
 ];
 
@@ -24,8 +27,8 @@ PERMISSIONS.forEach(p => insertPerm.run(p, p));
 
 const roleIds = {};
 for (const r of ROLES) {
-  const info = db.prepare('INSERT OR IGNORE INTO roles (name,label) VALUES (?,?)').run(r.name, r.label);
-  const rid = info.lastInsertRowid || db.prepare('SELECT id FROM roles WHERE name=?').get(r.name).id;
+  db.prepare('INSERT OR IGNORE INTO roles (name,label) VALUES (?,?)').run(r.name, r.label);
+  const rid = db.prepare('SELECT id FROM roles WHERE name=?').get(r.name).id;
   roleIds[r.name] = rid;
   const link = db.prepare('INSERT OR IGNORE INTO role_permissions (role_id,permission_id) SELECT ?, id FROM permissions WHERE code=?');
   r.perms.forEach(p => link.run(rid, p));
@@ -63,5 +66,51 @@ insUser.run('leader@wipms.com','leader',bcrypt.hashSync('password123',10),'Leade
 insUser.run('sup@wipms.com','sup',bcrypt.hashSync('password123',10),'Supervisor',r('supervisor'));
 insUser.run('admin@wipms.com','admin',bcrypt.hashSync('password123',10),'Admin',r('admin'));
 insUser.run('su@wipms.com','su',bcrypt.hashSync('password123',10),'Super User',r('super_user'));
+
+// ---- TASK 002: task type productivity metadata ----
+// code, category, default_unit, requires_quantity, allows_custom_name, display_order, points_per_unit(centi), base(centi)
+const TT_META = {
+  'Tambah BIN':        { code:'ADD_BIN',        category:'BIN',         default_unit:'BIN',      rq:1, custom:0, order:1, ppu:100,  base:0 },
+  'Hapus BIN':         { code:'REMOVE_BIN',     category:'BIN',         default_unit:'BIN',      rq:1, custom:0, order:2, ppu:100,  base:0 },
+  'Update BIN':        { code:'UPDATE_BIN',     category:'BIN',         default_unit:'BIN',      rq:1, custom:0, order:3, ppu:100,  base:0 },
+  'Relokasi Barang':   { code:'RELOCATION',     category:'RELOCATION',  default_unit:'LOCATION', rq:1, custom:0, order:4, ppu:200,  base:0 },
+  'Cycle Count':       { code:'CYCLE_COUNT',    category:'COUNT',       default_unit:'LOCATION', rq:1, custom:0, order:5, ppu:100,  base:0 },
+  'Stock Opname':      { code:'STOCK_OPNAME',   category:'COUNT',       default_unit:'LOCATION', rq:1, custom:0, order:6, ppu:100,  base:0 },
+  'Mark Out':          { code:'MARK_OUT',       category:'OUTBOUND',    default_unit:'ITEM',     rq:1, custom:0, order:7, ppu:50,   base:0 },
+  'Investigasi Selisih':{ code:'INVESTIGATION', category:'INVESTIGATION',default_unit:'CASE',     rq:1, custom:0, order:8, ppu:100,  base:0 },
+  'Label BIN':         { code:'LABEL_BIN',      category:'BIN',         default_unit:'BIN',      rq:1, custom:0, order:9, ppu:100,  base:0 },
+  'Update Master':     { code:'UPDATE_MASTER',  category:'MASTER',      default_unit:null,       rq:0, custom:0, order:10, ppu:0,   base:100 },
+  'Lainnya':           { code:'OTHER',          category:'OTHER',       default_unit:null,       rq:0, custom:1, order:11, ppu:0,   base:100 }
+};
+const updTt = db.prepare(`UPDATE master_task_types SET code=?, category=?, default_unit=?, requires_quantity=?, allows_custom_name=?, display_order=? WHERE name=?`);
+for (const [name, m] of Object.entries(TT_META)) {
+  updTt.run(m.code, m.category, m.default_unit, m.rq, m.custom, m.order, name);
+}
+
+// ---- TASK 002: default productivity rules (per task type, v1, effective now) ----
+// priority_multiplier stored as centi (100 = x1.00)
+const defaultPrioMult = JSON.stringify({ LOW:100, MEDIUM:100, HIGH:150, CRITICAL:200 });
+const nowIso = new Date().toISOString().replace('T',' ').slice(0,19);
+const insRule = db.prepare(`INSERT INTO productivity_rules
+  (name, task_type_id, unit, points_per_unit, base_points, priority_multiplier, sla_bonus_percent, sla_penalty_percent, effective_from, version, is_active, created_by)
+  VALUES (?,?,?,?,?,?,?,?,?,1,1, (SELECT id FROM users WHERE role_id=(SELECT id FROM roles WHERE name='super_user') LIMIT 1))`);
+const ttAll = db.prepare('SELECT id,name,default_unit,requires_quantity FROM master_task_types').all();
+for (const t of ttAll) {
+  const m = TT_META[t.name];
+  if (!m) continue;
+  insRule.run(
+    `${t.name} default`,
+    t.id,
+    m.default_unit,
+    m.ppu,      // centi-points per unit
+    m.base,     // centi-points base
+    defaultPrioMult,
+    10,         // +10% within SLA
+    -20,        // -20% past SLA
+    nowIso
+  );
+}
+// Global "ticket completed" base rule
+insRule.run('Global ticket completion base', null, 'TICKET', 0, 100, defaultPrioMult, 0, 0, nowIso);
 
 console.log('SEED DONE. Roles:', Object.keys(roleIds).length, '| Users: 6 | Perms:', PERMISSIONS.length);
