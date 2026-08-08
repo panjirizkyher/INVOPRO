@@ -314,6 +314,17 @@ app.post('/api/ai/chat', authMiddleware, async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, msg: String(e) }); }
 });
 
+// ---------- LAYERED API (TASK 001) ----------
+// Mounted BEFORE the SPA catch-all so /api/v1/* is not swallowed by app.get('*').
+import { createApp } from './app.js';
+import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
+const layeredRouter = createApp({ withAliases: false, withCatchAll: false });
+app.use(layeredRouter);
+// error handling for the layered API (server.js owns the error middleware)
+app.use('/api/v1', errorHandler);
+app.use('/api/auth', errorHandler);
+app.use('/api/tickets', errorHandler);
+
 const distPath = path.join(process.cwd(), '../frontend/dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
