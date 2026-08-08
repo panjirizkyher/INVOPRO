@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import db from './db.js';
 import { authMiddleware, requirePerm, signToken, verifyPassword, getPermsForRole } from './auth.js';
 import { geminiChat } from './gemini.js';
+import { computeKpi, recomputeAll } from './kpi.js';
 import path from 'path';
 import fs from 'fs';
 
@@ -74,7 +75,7 @@ app.post('/api/tickets/:id/claim', authMiddleware, requirePerm('ticket:claim'), 
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(id);
   if (!t) return res.status(404).json({ ok: false });
   if (t.pic_id) return res.status(400).json({ ok: false, msg: 'Sudah di-claim' });
-  db.prepare("UPDATE tickets SET pic_id=?, status_id=?, start_time=datetime('now') WHERE id=?").run(req.user.id, claimed, id);
+  db.prepare("UPDATE tickets SET pic_id=?, status_id=?, start_time=datetime('now'), updated_at=datetime('now') WHERE id=?").run(req.user.id, claimed, id);
   db.prepare("INSERT INTO ticket_history (ticket_id,user_id,action,to_val) VALUES (?,?,?,?)").run(id, req.user.id, 'CLAIM', req.user.full_name);
   res.json({ ok: true });
 });
@@ -87,7 +88,12 @@ app.post('/api/tickets/:id/complete', authMiddleware, requirePerm('ticket:comple
   db.prepare("UPDATE tickets SET status_id=?, finish_time=datetime('now'), processing_seconds=CAST((julianday(finish_time)-julianday(COALESCE(start_time,created_at)))*86400 AS INT), updated_at=datetime('now') WHERE id=?").run(done, id);
   db.prepare("INSERT INTO ticket_history (ticket_id,user_id,action,to_val) VALUES (?,?,?,?)").run(id, req.user.id, 'COMPLETE', 'Done');
   auditLog(req.user.id, 'COMPLETE_TICKET', 'tickets', id, { status_id: done }, req.ip);
-  res.json({ ok: true });
+  // ---- KPI auto compute ----
+  const tDone = db.prepare('SELECT * FROM tickets WHERE id=?').get(id);
+  const pts = computeKpi(tDone);
+  // ---- Notification ----
+  if (tDone.pic_id) db.prepare("INSERT INTO notifications (user_id,type,ref_id,message) VALUES (?,?,?,?)").run(tDone.pic_id, 'ticket_done', id, `Ticket ${tDone.ticket_no} selesai. Poin: ${pts?.toFixed(2) ?? '-'}`);
+  res.json({ ok: true, points: pts ?? 0 });
 });
 
 app.post('/api/tickets/:id/assign', authMiddleware, requirePerm('ticket:assign'), (req, res) => {
@@ -97,7 +103,7 @@ app.post('/api/tickets/:id/assign', authMiddleware, requirePerm('ticket:assign')
   if (!t) return res.status(404).json({ ok: false, msg: 'Ticket tidak ditemukan' });
   if (t.pic_id) return res.status(400).json({ ok: false, msg: 'Ticket sudah memiliki PIC' });
   const claimed = db.prepare("SELECT id FROM master_status WHERE name='Claimed'").get().id;
-  db.prepare('UPDATE tickets SET pic_id=?, status_id=?, start_time=datetime('now'), updated_at=datetime('now') WHERE id=?').run(assignee_id || req.user.id, claimed, id);
+  db.prepare("UPDATE tickets SET pic_id=?, status_id=?, start_time=datetime('now'), updated_at=datetime('now') WHERE id=?").run(assignee_id || req.user.id, claimed, id);
   db.prepare('INSERT INTO ticket_history (ticket_id,user_id,action,to_val) VALUES (?,?,?,?)').run(id, req.user.id, 'ASSIGN', assignee_id || req.user.id);
   auditLog(req.user.id, 'ASSIGN_TICKET', 'tickets', id, { assignee_id: assignee_id || req.user.id, status_id: claimed }, req.ip);
   res.json({ ok: true });
@@ -114,7 +120,7 @@ app.put('/api/tickets/:id', authMiddleware, requirePerm('ticket:update'), (req, 
   if (status_id !== undefined) { updates.push('status_id=?'); params.push(status_id); }
   if (priority_id !== undefined) { updates.push('priority_id=?'); params.push(priority_id); }
   if (!updates.length) return res.status(400).json({ ok: false, msg: 'Tidak ada pembaruan' });
-  updates.push('updated_at=datetime('now')');
+  updates.push("updated_at=datetime('now')");
   params.push(id);
   db.prepare(`UPDATE tickets SET ${updates.join(', ')} WHERE id=?`).run(...params);
   db.prepare('INSERT INTO ticket_history (ticket_id,user_id,action,to_val) VALUES (?,?,?,?)').run(id, req.user.id, 'UPDATE', JSON.stringify(req.body));
@@ -239,6 +245,59 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
   const productivityTrend = db.prepare(`SELECT period date, COALESCE(SUM(points),0) count FROM kpi_scores WHERE period >= date('now','-6 days') GROUP BY period ORDER BY period`).all();
 
   res.json({ ok: true, stats, leaderboard, date: today, productivityToday, productivityMonth, avgCompletionTime, topPerformer, bottomPerformer, ticketTrend, productivityTrend });
+});
+
+// ---------- NOTIFICATIONS ----------
+app.get('/api/notifications', authMiddleware, (req, res) => {
+  const rows = db.prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50').all(req.user.id);
+  const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_id=? AND is_read=0').get(req.user.id).c;
+  res.json({ ok: true, notifications: rows, unread });
+});
+app.post('/api/notifications/:id/read', authMiddleware, (req, res) => {
+  db.prepare('UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?').run(req.params.id, req.user.id);
+  res.json({ ok: true });
+});
+
+// ---------- KPI RULES (Super User config) ----------
+app.get('/api/kpi/rules', authMiddleware, (req, res) => {
+  const rows = db.prepare('SELECT * FROM kpi_rules ORDER BY id').all();
+  res.json({ ok: true, rules: rows });
+});
+app.put('/api/kpi/rules/:id', authMiddleware, requirePerm('kpi:configure'), (req, res) => {
+  const { base_points, multiplier, bonus_before_sla_pct, penalty_after_sla_pct, critical_multiplier, is_active } = req.body;
+  db.prepare(`UPDATE kpi_rules SET base_points=?, multiplier=?, bonus_before_sla_pct=?, penalty_after_sla_pct=?, critical_multiplier=?, is_active=?, updated_by=? WHERE id=?`)
+    .run(base_points, multiplier, bonus_before_sla_pct, penalty_after_sla_pct, critical_multiplier, is_active ? 1 : 0, req.user.id, req.params.id);
+  db.prepare("INSERT INTO config_history (table_name,record_id,field,new_val,changed_by) VALUES ('kpi_rules',?,'bobot',?,?)").run(req.params.id, JSON.stringify(req.body), req.user.id);
+  res.json({ ok: true });
+});
+app.post('/api/kpi/recompute', authMiddleware, requirePerm('kpi:configure'), (req, res) => {
+  const n = recomputeAll();
+  res.json({ ok: true, recomputed: n });
+});
+
+// ---------- EXCEL/CSV EXPORT ----------
+app.get('/api/export/:type', authMiddleware, requirePerm('report:export'), (req, res) => {
+  const { type } = req.params;
+  let rows, headers, filename;
+  if (type === 'tickets') {
+    rows = db.prepare(`SELECT t.ticket_no, mt.name task, mp.name priority, s.name status, u.full_name pic, t.created_at FROM tickets t LEFT JOIN master_task_types mt ON mt.id=t.task_type_id LEFT JOIN master_priorities mp ON mp.id=t.priority_id LEFT JOIN master_status s ON s.id=t.status_id LEFT JOIN users u ON u.id=t.pic_id ORDER BY t.created_at DESC`).all();
+    headers = ['ticket_no','task','priority','status','pic','created_at'];
+  } else if (type === 'productivity') {
+    rows = db.prepare(`SELECT u.full_name, COALESCE(SUM(k.points),0) pts, COUNT(DISTINCT t.id) tickets FROM users u LEFT JOIN kpi_scores k ON k.user_id=u.id LEFT JOIN tickets t ON t.pic_id=u.id GROUP BY u.id ORDER BY pts DESC`).all();
+    headers = ['full_name','points','tickets'];
+  } else if (type === 'kpi') {
+    rows = db.prepare(`SELECT u.full_name, k.period, COALESCE(SUM(k.points),0) pts FROM kpi_scores k LEFT JOIN users u ON u.id=k.user_id GROUP BY u.id, k.period ORDER BY k.period DESC`).all();
+    headers = ['full_name','period','points'];
+  } else {
+    return res.status(400).json({ ok: false, msg: 'unknown type' });
+  }
+  filename = `wipms_${type}_${Date.now()}.csv`;
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  let csv = headers.join(',') + '\n';
+  for (const r of rows) csv += headers.map(h => esc(r[h])).join(',') + '\n';
+  res.send(csv);
 });
 
 // ---------- HEALTH ----------
