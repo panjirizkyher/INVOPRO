@@ -5,15 +5,11 @@ import { api } from '../services/api';
 export default function Dashboard(){
   const [s,setS] = useState<DashStats|null>(null);
   const [lb,setLb] = useState<any[]>([]);
-  const [top,setTop] = useState<any>(null);
-  const [bottom,setBottom] = useState<any>(null);
   const [productivity,setProductivity] = useState({ today: 0, month: 0, avgCompletionTime: 0 });
   useEffect(()=>{
     api.get('/dashboard').then(r=>{
       setS(r.data.stats);
       setLb(r.data.leaderboard);
-      setTop(r.data.topPerformer);
-      setBottom(r.data.bottomPerformer);
       setProductivity({
         today: r.data.productivityToday || 0,
         month: r.data.productivityMonth || 0,

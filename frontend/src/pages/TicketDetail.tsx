@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { MessageCircle, Clock, ListChecks, ChevronLeft, User } from 'lucide-react';
+import { Clock, ChevronLeft, User } from 'lucide-react';
 import { api } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
 import type { Ticket } from '../types';
 
 interface TicketHistoryItem {
@@ -27,7 +26,6 @@ interface TicketComment {
 export default function TicketDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [history, setHistory] = useState<TicketHistoryItem[]>([]);
   const [comments, setComments] = useState<TicketComment[]>([]);
