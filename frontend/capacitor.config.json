@@ -1,0 +1,6 @@
+{
+  "appId": "id.my.guardianinventory",
+  "appName": "Guardian Inventory",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}

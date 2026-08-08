@@ -5,6 +5,8 @@
   line-height: 1.5;
   color: #e9efff;
   background: #07172f;
+  --text-h: #f8fafc;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 *, *::before, *::after {
