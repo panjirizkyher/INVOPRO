@@ -126,27 +126,49 @@ CREATE TABLE IF NOT EXISTS daily_reports (
 );
 
 -- ============ KPI ENGINE ============
+-- KPI rules are CONFIGURABLE + VERSIONED. One row per metric+scope+version.
+-- Source of truth for points is productivity_transactions; KPI only reads it.
 CREATE TABLE IF NOT EXISTS kpi_rules (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
-  target_type TEXT,           -- 'task_type' | 'priority' | 'global'
-  ref_id INTEGER,
-  base_points REAL DEFAULT 1,
-  multiplier REAL DEFAULT 1,
-  bonus_before_sla_pct REAL DEFAULT 10,
-  penalty_after_sla_pct REAL DEFAULT -20,
-  critical_multiplier REAL DEFAULT 2,
+  code TEXT NOT NULL,
+  metric TEXT NOT NULL,            -- PRODUCTIVITY_POINTS | COMPLETION_RATE | SLA_ACHIEVEMENT | AVERAGE_COMPLETION_TIME | TARGET_ACHIEVEMENT | COMPLETED_TASKS | QUANTITY_COMPLETED
+  target_value REAL,
+  unit TEXT,                       -- POINTS | PERCENT | SECONDS | COUNT | MINUTES
+  period_type TEXT DEFAULT 'MONTHLY', -- DAILY | WEEKLY | MONTHLY | YEARLY
+  scope TEXT DEFAULT 'GLOBAL',     -- GLOBAL | WAREHOUSE | ROLE | USER
+  ref_id INTEGER,                  -- warehouse_id / role_id / user_id when scope != GLOBAL
+  effective_from TEXT NOT NULL,
+  effective_to TEXT,
   is_active INTEGER DEFAULT 1,
-  created_by INTEGER, updated_by INTEGER, created_at TEXT DEFAULT (datetime('now'))
+  version INTEGER DEFAULT 1,
+  created_by INTEGER, updated_by INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_kpi_rules_metric ON kpi_rules(metric, scope, ref_id, is_active);
 
-CREATE TABLE IF NOT EXISTS kpi_scores (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, ticket_id INTEGER, rule_id INTEGER,
-  points REAL, period TEXT, computed_at TEXT DEFAULT (datetime('now')),
-  FOREIGN KEY (user_id) REFERENCES users(id), FOREIGN KEY (ticket_id) REFERENCES tickets(id), FOREIGN KEY (rule_id) REFERENCES kpi_rules(id)
+-- kpi_results = derived snapshot (cache). NOT source of truth.
+-- Stores target snapshot so historical achievement never changes when rule edited.
+CREATE TABLE IF NOT EXISTS kpi_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  period_type TEXT NOT NULL,       -- DAILY | WEEKLY | MONTHLY | YEARLY
+  period_key TEXT NOT NULL,        -- 2026-08-08 | 2026-W32 | 2026-08 | 2026
+  metric TEXT NOT NULL,
+  actual_value REAL,
+  target_value_snapshot REAL,
+  achievement_value REAL,          -- actual/target*100, or NULL if target missing/zero
+  rule_id INTEGER,
+  rule_version INTEGER,
+  calculated_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (rule_id) REFERENCES kpi_rules(id),
+  UNIQUE(user_id, period_type, period_key, metric)
 );
+CREATE INDEX IF NOT EXISTS idx_kpi_results_period ON kpi_results(period_type, period_key, metric);
 
--- ============ SLA ============
+
 CREATE TABLE IF NOT EXISTS sla_config (
   id INTEGER PRIMARY KEY AUTOINCREMENT, task_type_id INTEGER UNIQUE, minutes INTEGER,
   FOREIGN KEY (task_type_id) REFERENCES master_task_types(id)

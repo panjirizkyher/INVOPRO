@@ -5,7 +5,6 @@ import rateLimit from 'express-rate-limit';
 import db from './db.js';
 import { authMiddleware, requirePerm, signToken, verifyPassword, getPermsForRole } from './auth.js';
 import { geminiChat } from './gemini.js';
-import { computeKpi, recomputeAll } from './kpi.js';
 import path from 'path';
 import fs from 'fs';
 
@@ -88,12 +87,9 @@ app.post('/api/tickets/:id/complete', authMiddleware, requirePerm('ticket:comple
   db.prepare("UPDATE tickets SET status_id=?, finish_time=datetime('now'), processing_seconds=CAST((julianday(finish_time)-julianday(COALESCE(start_time,created_at)))*86400 AS INT), updated_at=datetime('now') WHERE id=?").run(done, id);
   db.prepare("INSERT INTO ticket_history (ticket_id,user_id,action,to_val) VALUES (?,?,?,?)").run(id, req.user.id, 'COMPLETE', 'Done');
   auditLog(req.user.id, 'COMPLETE_TICKET', 'tickets', id, { status_id: done }, req.ip);
-  // ---- KPI auto compute ----
-  const tDone = db.prepare('SELECT * FROM tickets WHERE id=?').get(id);
-  const pts = computeKpi(tDone);
-  // ---- Notification ----
-  if (tDone.pic_id) db.prepare("INSERT INTO notifications (user_id,type,ref_id,message) VALUES (?,?,?,?)").run(tDone.pic_id, 'ticket_done', id, `Ticket ${tDone.ticket_no} selesai. Poin: ${pts?.toFixed(2) ?? '-'}`);
-  res.json({ ok: true, points: pts ?? 0 });
+  // Notification — KPI is derived from productivity_transactions, not computed here
+  if (tDone.pic_id) db.prepare("INSERT INTO notifications (user_id,type,ref_id,message) VALUES (?,?,?,?)").run(tDone.pic_id, 'ticket_done', id, `Ticket ${tDone.ticket_no} selesai.`);
+  res.json({ ok: true });
 });
 
 app.post('/api/tickets/:id/assign', authMiddleware, requirePerm('ticket:assign'), (req, res) => {
@@ -178,7 +174,7 @@ app.get('/api/daily-reports', authMiddleware, (req, res) => {
   res.json({ ok: true, reports: rows });
 });
 
-app.get('/api/dashboard', authMiddleware, (req, res) => {
+app.get('/api/tickets/:id', authMiddleware, (req, res) => {
   const id = req.params.id;
   const t = db.prepare(`SELECT t.*, r.name status_name, mt.name task_name, mp.name priority_name,
       u.full_name pic_name, w.name warehouse_name, a.name area_name
@@ -225,24 +221,24 @@ app.get('/api/dashboard', authMiddleware, (req, res) => {
     SUM(CASE WHEN s.name='Open' AND datetime(t.created_at) < datetime('now','-1 day') THEN 1 ELSE 0 END) overdue
     FROM tickets t LEFT JOIN master_status s ON s.id=t.status_id WHERE date(t.created_at)=?`).get(today);
 
-  const productivityToday = db.prepare(`SELECT COALESCE(SUM(points),0) total FROM kpi_scores WHERE period = ?`).get(today).total;
-  const productivityMonth = db.prepare(`SELECT COALESCE(SUM(points),0) total FROM kpi_scores WHERE substr(period,1,7)=?`).get(month).total;
+  const productivityToday = db.prepare(`SELECT COALESCE(SUM(points_earned),0) total FROM productivity_transactions WHERE is_void=0 AND date(datetime(created_at,'+7 hours'))=?`).get(today).total;
+  const productivityMonth = db.prepare(`SELECT COALESCE(SUM(points_earned),0) total FROM productivity_transactions WHERE is_void=0 AND strftime('%Y-%m', datetime(created_at,'+7 hours'))=?`).get(month).total;
   const avgCompletionSec = db.prepare(`SELECT AVG(processing_seconds) avg_sec FROM tickets WHERE processing_seconds IS NOT NULL`).get().avg_sec || 0;
   const avgCompletionTime = Math.round(avgCompletionSec);
 
-  const leaderboard = db.prepare(`SELECT u.full_name, COALESCE(SUM(k.points),0) pts, COUNT(DISTINCT t.id) tickets
-    FROM users u LEFT JOIN kpi_scores k ON k.user_id=u.id LEFT JOIN tickets t ON t.pic_id=u.id
-    WHERE k.period = ?
+  const leaderboard = db.prepare(`SELECT u.full_name, COALESCE(SUM(pt.points_earned),0) pts, COUNT(DISTINCT pt.id) tickets
+    FROM users u JOIN productivity_transactions pt ON pt.user_id=u.id
+    WHERE pt.is_void=0 AND date(datetime(pt.created_at,'+7 hours'))=?
     GROUP BY u.id ORDER BY pts DESC LIMIT 10`).all(today);
 
   const topPerformer = leaderboard[0] || { full_name: '-', pts: 0 };
-  const bottomPerformer = db.prepare(`SELECT u.full_name, COALESCE(SUM(k.points),0) pts
-    FROM users u LEFT JOIN kpi_scores k ON k.user_id=u.id
-    WHERE k.period = ?
+  const bottomPerformer = db.prepare(`SELECT u.full_name, COALESCE(SUM(pt.points_earned),0) pts
+    FROM users u JOIN productivity_transactions pt ON pt.user_id=u.id
+    WHERE pt.is_void=0 AND date(datetime(pt.created_at,'+7 hours'))=?
     GROUP BY u.id ORDER BY pts ASC LIMIT 1`).get(today) || { full_name: '-', pts: 0 };
 
   const ticketTrend = db.prepare(`SELECT date(created_at) date, COUNT(*) count FROM tickets WHERE date(created_at) >= date('now','-6 days') GROUP BY date(created_at) ORDER BY date(created_at)`).all();
-  const productivityTrend = db.prepare(`SELECT period date, COALESCE(SUM(points),0) count FROM kpi_scores WHERE period >= date('now','-6 days') GROUP BY period ORDER BY period`).all();
+  const productivityTrend = db.prepare(`SELECT date(datetime(created_at,'+7 hours')) date, COALESCE(SUM(points_earned),0) count FROM productivity_transactions WHERE is_void=0 AND date(datetime(created_at,'+7 hours')) >= date('now','-6 days') GROUP BY date ORDER BY date`).all();
 
   res.json({ ok: true, stats, leaderboard, date: today, productivityToday, productivityMonth, avgCompletionTime, topPerformer, bottomPerformer, ticketTrend, productivityTrend });
 });
@@ -271,8 +267,8 @@ app.put('/api/kpi/rules/:id', authMiddleware, requirePerm('kpi:configure'), (req
   res.json({ ok: true });
 });
 app.post('/api/kpi/recompute', authMiddleware, requirePerm('kpi:configure'), (req, res) => {
-  const n = recomputeAll();
-  res.json({ ok: true, recomputed: n });
+  const result = kpiService.recalculate((req.body.period_type || 'MONTHLY').toUpperCase());
+  res.json({ ok: true, ...result });
 });
 
 // ---------- EXCEL/CSV EXPORT ----------
@@ -283,11 +279,11 @@ app.get('/api/export/:type', authMiddleware, requirePerm('report:export'), (req,
     rows = db.prepare(`SELECT t.ticket_no, mt.name task, mp.name priority, s.name status, u.full_name pic, t.created_at FROM tickets t LEFT JOIN master_task_types mt ON mt.id=t.task_type_id LEFT JOIN master_priorities mp ON mp.id=t.priority_id LEFT JOIN master_status s ON s.id=t.status_id LEFT JOIN users u ON u.id=t.pic_id ORDER BY t.created_at DESC`).all();
     headers = ['ticket_no','task','priority','status','pic','created_at'];
   } else if (type === 'productivity') {
-    rows = db.prepare(`SELECT u.full_name, COALESCE(SUM(k.points),0) pts, COUNT(DISTINCT t.id) tickets FROM users u LEFT JOIN kpi_scores k ON k.user_id=u.id LEFT JOIN tickets t ON t.pic_id=u.id GROUP BY u.id ORDER BY pts DESC`).all();
+    rows = db.prepare(`SELECT u.full_name, COALESCE(SUM(pt.points_earned),0) pts, COUNT(DISTINCT pt.id) tickets FROM users u LEFT JOIN productivity_transactions pt ON pt.user_id=u.id WHERE pt.is_void=0 GROUP BY u.id ORDER BY pts DESC`).all();
     headers = ['full_name','points','tickets'];
   } else if (type === 'kpi') {
-    rows = db.prepare(`SELECT u.full_name, k.period, COALESCE(SUM(k.points),0) pts FROM kpi_scores k LEFT JOIN users u ON u.id=k.user_id GROUP BY u.id, k.period ORDER BY k.period DESC`).all();
-    headers = ['full_name','period','points'];
+    rows = db.prepare(`SELECT u.full_name, pt.period_type, pt.period_key, COALESCE(SUM(pt.actual_value),0) val FROM users u LEFT JOIN kpi_results pt ON pt.user_id=u.id GROUP BY u.id, pt.period_key ORDER BY pt.period_key DESC`).all();
+    headers = ['full_name','period_type','period_key','value'];
   } else {
     return res.status(400).json({ ok: false, msg: 'unknown type' });
   }

@@ -43,7 +43,7 @@ export function seedProductivityDb() {
   db; // side-effect import initializes schema
   const dbh = getDb();
   dbh.pragma('foreign_keys = ON');
-  dbh.exec('DELETE FROM productivity_transactions; DELETE FROM productivity_rules; DELETE FROM tickets; DELETE FROM users; DELETE FROM role_permissions; DELETE FROM roles; DELETE FROM permissions; DELETE FROM master_task_types; DELETE FROM master_priorities; DELETE FROM master_status; DELETE FROM areas; DELETE FROM warehouses;');
+  dbh.exec('DELETE FROM productivity_transactions; DELETE FROM productivity_rules; DELETE FROM kpi_results; DELETE FROM kpi_rules; DELETE FROM tickets; DELETE FROM users; DELETE FROM role_permissions; DELETE FROM roles; DELETE FROM permissions; DELETE FROM master_task_types; DELETE FROM master_priorities; DELETE FROM master_status; DELETE FROM areas; DELETE FROM warehouses;');
 
   // master data needed by ticket.service
   dbh.exec(`INSERT INTO master_priorities (id,name) VALUES (1,'Low'),(2,'Medium'),(3,'High'),(4,'Critical')`);
@@ -65,6 +65,7 @@ export function seedProductivityDb() {
   const mkHash = '$2a$10$testhash';
   const WH = insU.run('wh@wipms.com','wh','x','WH',roleIds.warehouse_user).lastInsertRowid;
   const ST = insU.run('st@wipms.com','st','x','ST',roleIds.inventory_staff).lastInsertRowid;
+  const ST2 = insU.run('st2@wipms.com','st2','x','ST2',roleIds.inventory_staff).lastInsertRowid;
   const SU = insU.run('su@wipms.com','su','x','SU',roleIds.super_user).lastInsertRowid;
 
   const insTt = dbh.prepare('INSERT INTO master_task_types (name,code,category,default_unit,requires_quantity,allows_custom_name,display_order) VALUES (?,?,?,?,?,0,?)');
@@ -83,5 +84,5 @@ export function seedProductivityDb() {
   }
   insRule.run('Global base', null, 'TICKET', 0, 100, prio, 0, 0, now, SU);
 
-  return { db, ids: { wh: Number(WH), st: Number(ST), su: Number(SU), tt: ttIds } };
+  return { db, ids: { wh: Number(WH), st: Number(ST), st2: Number(ST2), su: Number(SU), tt: ttIds } };
 }

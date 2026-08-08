@@ -124,7 +124,10 @@ export function createForTicket({ ticket, rule, completedAt, durationSeconds, sl
     completedAt,
   });
 
-  const periodDate = completedAt.slice(0, 10); // WIB date key (completedAt is WIB)
+  // period_date must be WIB (Asia/Jakarta), not UTC. completedAt is UTC ISO.
+  const completedUtc = new Date(completedAt.replace(' ', 'T') + 'Z');
+  const wib = new Date(completedUtc.getTime() + 7 * 3600 * 1000);
+  const periodDate = wib.toISOString().slice(0, 10);
 
   const { inserted, transaction } = prodRepo.insertTransaction({
     user_id: ticket.pic_id,

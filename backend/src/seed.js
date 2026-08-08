@@ -43,18 +43,22 @@ def('master_report_types', ['Cycle Count','Stock Opname','Mark Out','Relocation'
 def('master_status', ['Open','Claimed','Process','Done']);
 db.prepare('INSERT OR IGNORE INTO warehouses (name,code,location) VALUES (?,?,?)').run('Warehouse Pusat','WH01','Jakarta');
 
-// KPI rules default
-const kpiRule = db.prepare('INSERT OR IGNORE INTO kpi_rules (name,target_type,ref_id,base_points,bonus_before_sla_pct,penalty_after_sla_pct,critical_multiplier) VALUES (?,?,?,?,?,?,?)');
-const tt = db.prepare('SELECT id,name FROM master_task_types');
-tt.all().forEach(t => {
-  const w = { 'Tambah BIN':1,'Cycle Count':1,'Mark Out':0.5,'Relokasi Barang':2,'Hapus BIN':1,'Update BIN':1 }.hasOwnProperty(t.name) ? ({'Tambah BIN':1,'Cycle Count':1,'Mark Out':0.5,'Relokasi Barang':2,'Hapus BIN':1,'Update BIN':1}[t.name]) : 1;
-  kpiRule.run(t.name+' base', 'task_type', t.id, w, 10, -20, 2);
-});
+// KPI rules default (metric-based, configurable + versioned — TASK 003)
+const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+const kpiRule = db.prepare(`INSERT OR IGNORE INTO kpi_rules (name,code,metric,target_value,unit,period_type,scope,effective_from,is_active,version,created_by,created_at)
+  VALUES (?,?,?,?,?,?,?,?,1,1,?,?)`);
+const su = db.prepare("SELECT id FROM users WHERE email='admin@wipms.com'").get()?.id || 1;
+kpiRule.run('Target Produktivitas Bulanan','KPI_PROD_M','PRODUCTIVITY_POINTS',500,'POINTS','MONTHLY','GLOBAL',now,su,now);
+kpiRule.run('Target Penyelesaian','KPI_COMPRATE_M','COMPLETION_RATE',95,'PERCENT','MONTHLY','GLOBAL',now,su,now);
+kpiRule.run('Target SLA','KPI_SLA_M','SLA_ACHIEVEMENT',90,'PERCENT','MONTHLY','GLOBAL',now,su,now);
+kpiRule.run('Target Waktu Selesai','KPI_AVGTIME_M','AVERAGE_COMPLETION_TIME',3600,'SECONDS','MONTHLY','GLOBAL',now,su,now);
+kpiRule.run('Target Task Selesai','KPI_TASKS_M','COMPLETED_TASKS',40,'COUNT','MONTHLY','GLOBAL',now,su,now);
+kpiRule.run('Target Kuantitas','KPI_QTY_M','QUANTITY_COMPLETED',1000,'COUNT','MONTHLY','GLOBAL',now,su,now);
 
 // SLA default
 const sla = db.prepare('INSERT OR IGNORE INTO sla_config (task_type_id,minutes) VALUES (?,?)');
 const slaMap = { 'Tambah BIN':30,'Mark Out':120,'Cycle Count':1440,'Relokasi Barang':240,'Stock Opname':1440 };
-tt.all().forEach(t => { if (slaMap[t.name]) sla.run(t.id, slaMap[t.name]); });
+db.prepare('SELECT id,name FROM master_task_types').all().forEach(t => { if (slaMap[t.name]) sla.run(t.id, slaMap[t.name]); });
 
 // Seed users (password: password123)
 const hash = bcrypt.hashSync('password123', 10);
