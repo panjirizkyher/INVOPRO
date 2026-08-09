@@ -13,6 +13,9 @@ router.use(authenticate);
 router.get('/transactions', requirePerm('productivity:view'), ctrl.listTransactions);
 router.get('/transactions/:id', validate(idParamSchema, 'params'), requirePerm('productivity:view'), ctrl.getTransaction);
 
+// TASK 004 dashboard: productivity aggregated by task type (reads productivity_transactions only)
+router.get('/by-task-type', requirePerm('productivity:view'), ctrl.byTaskType);
+
 // rules — view
 router.get('/rules', requirePerm('productivity:rule:view'), ctrl.listRules);
 router.get('/rules/:id', validate(idParamSchema, 'params'), requirePerm('productivity:rule:view'), ctrl.getRule);

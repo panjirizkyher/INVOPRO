@@ -10,6 +10,7 @@ import ticketRepo from '../repositories/ticket.repository.js';
 import masterRepo from '../repositories/masterdata.repository.js';
 import prodRepo from '../repositories/productivity.repository.js';
 import auditRepo from '../repositories/audit.repository.js';
+import { getDb } from '../config/database.js';
 import { computeCentiPoints, toDisplayPoints } from '../domain/points.js';
 import { NotFoundError, ConflictError, ValidationError, BusinessRuleError } from '../utils/errors.js';
 
@@ -290,8 +291,44 @@ export function getTaskTypeMeta(taskTypeId) {
   return prodRepo.findTaskTypeMeta(taskTypeId);
 }
 
+/**
+ * Productivity by task type — TASK 004 dashboard widget.
+ * Reads ONLY productivity_transactions (never recomputes from tickets).
+ * @param period 'today' | 'week' | 'month' | null (null = all-time)
+ * @returns [{ task_type, points, quantity }]
+ */
+export function productivityByTaskType(period = null) {
+  const db = getDb();
+  const where = ["pt.is_void = 0"];
+  const params = [];
+  if (period === 'today') {
+    where.push("pt.period_date = date('now','+7 hours')");
+  } else if (period === 'week') {
+    where.push("pt.period_date >= date('now','+7 hours','-6 days')");
+  } else if (period === 'month') {
+    where.push("strftime('%Y-%m', pt.period_date) = strftime('%Y-%m', date('now','+7 hours'))");
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.prepare(`
+    SELECT COALESCE(mt.name, 'Lainnya') AS task_type,
+           COALESCE(SUM(pt.points_earned), 0) AS points,
+           COALESCE(SUM(pt.quantity), 0) AS quantity
+    FROM productivity_transactions pt
+    LEFT JOIN productivity_rules pr ON pr.id = pt.rule_id
+    LEFT JOIN master_task_types mt ON mt.id = pr.task_type_id
+    ${clause}
+    GROUP BY mt.name
+    ORDER BY points DESC
+  `).all(...params);
+  return rows.map((r) => ({
+    task_type: r.task_type,
+    points: Number(r.points || 0),
+    quantity: Number(r.quantity || 0),
+  }));
+}
+
 export default {
   resolveActiveRule, calculateSlaAdjustment, calculateProductivity, createForTicket,
   listRules, getRule, createRule, createVersion, setActive,
-  listTransactions, getTransaction, getTaskTypeMeta,
+  listTransactions, getTransaction, getTaskTypeMeta, productivityByTaskType,
 };

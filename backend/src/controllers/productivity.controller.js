@@ -35,11 +35,16 @@ export const listTransactions = asyncHandler((req, res) => {
   return ok(res, result.rows, pageMeta(result.page, result.perPage, result.total));
 });
 
+export const byTaskType = asyncHandler((req, res) => {
+  const period = req.query.period === 'today' || req.query.period === 'week' || req.query.period === 'month' ? req.query.period : null;
+  return ok(res, prodService.productivityByTaskType(period));
+});
+
 export const getTransaction = asyncHandler((req, res) =>
   ok(res, prodService.getTransaction(Number(req.params.id)))
 );
 
 export default {
   listRules, getRule, createRule, createVersion, activate, deactivate,
-  listTransactions, getTransaction,
+  listTransactions, byTaskType, getTransaction,
 };

@@ -128,16 +128,16 @@ describe('KPI achievements & rates', () => {
     const mo = kpiService.periodKeyFromTimestamp(now, 'MONTHLY'); // 'YYYY-MM'
     db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculation_note) VALUES (?, 'TICKET', 1, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 10000, 1, 0, ?, 't')").run(fx.ids.st, pd);
     db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculation_note) VALUES (?, 'TICKET', 2, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 20000, 1, 0, ?, 't')").run(fx.ids.st2, pd);
-    const b = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo).metrics.TARGET_ACHIEVEMENT;
-    const a = kpiService.computeForUser(fx.ids.st2, 'MONTHLY', mo).metrics.TARGET_ACHIEVEMENT;
-    expect(b.actual).toBe(40); // 10000/25000*100 = 40
-    expect(a.actual).toBe(80); // 20000/25000*100 = 80
+    const b = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo).metrics.PRODUCTIVITY_POINTS;
+    const a = kpiService.computeForUser(fx.ids.st2, 'MONTHLY', mo).metrics.PRODUCTIVITY_POINTS;
+    expect(b.achievement).toBe(40); // 10000/25000*100 = 40
+    expect(a.achievement).toBe(80); // 20000/25000*100 = 80
   });
   it('7b. target achievement = actual/target*100', () => {
     completeFlow('CYCLE_COUNT', 100, ST()); // 10000 centi = 100 pts
     const mo = kpiService.periodKeyFromTimestamp(new Date().toISOString().replace('T',' ').slice(0,19), 'MONTHLY');
-    const ach = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo).metrics.TARGET_ACHIEVEMENT;
-    expect(ach.actual).toBe(40); // 100/250*100
+    const ach = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo).metrics.PRODUCTIVITY_POINTS;
+    expect(ach.achievement).toBe(40); // 100/250*100
   });
   it('8. completion rate = completed/assigned*100', () => {
     completeFlow('CYCLE_COUNT', 100, ST());
@@ -191,14 +191,14 @@ describe('KPI history & recalculation', () => {
     const mo = '2026-01';
     const { metrics } = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo);
     expect(metrics.PRODUCTIVITY_POINTS.actual).toBe(0);
-    expect(metrics.TARGET_ACHIEVEMENT.actual).toBe(0); // 0/250*100 = 0
+    expect(metrics.PRODUCTIVITY_POINTS.achievement).toBe(0); // 0/250*100 = 0
   });
   it('16. zero target protection — no divide by zero', () => {
     kpiRepo.createRuleVersion({ name:'zero', code:'Z', metric:'PRODUCTIVITY_POINTS', target_value:0, unit:'POINTS', period_type:'MONTHLY', scope:'GLOBAL', effective_from:'2000-01-01 00:00:00' }, fx.ids.su);
     completeFlow('CYCLE_COUNT', 100, ST());
     const mo = kpiService.periodKeyFromTimestamp(new Date().toISOString().replace('T',' ').slice(0,19), 'MONTHLY');
-    const ach = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo).metrics.TARGET_ACHIEVEMENT;
-    expect(ach.actual).toBeNull(); // target 0 → null, not Infinity
+    const ach = kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo).metrics.PRODUCTIVITY_POINTS;
+    expect(ach.achievement).toBeNull(); // target 0 → null, not Infinity
   });
   it('17. RBAC — warehouse user cannot configure rules', () => {
     expect(() => kpiRepo.createRuleVersion({ name:'x', code:'X', metric:'PRODUCTIVITY_POINTS', target_value:1, effective_from:'2000-01-01 00:00:00' }, fx.ids.wh)).not.toThrow();

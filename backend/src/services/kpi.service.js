@@ -71,9 +71,13 @@ export function computeForUser(userId, periodType, periodKey) {
   const metrics = {};
 
   const ptsRule = resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
+  const achPts = (ptsRule && ptsRule.target_value && Number(ptsRule.target_value) > 0)
+    ? round1((facts.points / Number(ptsRule.target_value)) * 100)
+    : null;
   metrics.PRODUCTIVITY_POINTS = {
     actual: facts.points,
     target: ptsRule ? Number(ptsRule.target_value) : null,
+    achievement: achPts,
     unit: 'POINTS',
   };
 
@@ -81,6 +85,7 @@ export function computeForUser(userId, periodType, periodKey) {
   metrics.COMPLETION_RATE = {
     actual: round1(completionRate),
     target: resolveTarget('COMPLETION_RATE', periodKey),
+    achievement: resolveTarget('COMPLETION_RATE', periodKey) ? round1((completionRate / resolveTarget('COMPLETION_RATE', periodKey)) * 100) : null,
     unit: 'PERCENT',
   };
 
@@ -89,36 +94,31 @@ export function computeForUser(userId, periodType, periodKey) {
   metrics.SLA_ACHIEVEMENT = {
     actual: round1(slaAch),
     target: resolveTarget('SLA_ACHIEVEMENT', periodKey),
+    achievement: resolveTarget('SLA_ACHIEVEMENT', periodKey) ? round1((slaAch / resolveTarget('SLA_ACHIEVEMENT', periodKey)) * 100) : null,
     unit: 'PERCENT',
   };
 
   metrics.AVERAGE_COMPLETION_TIME = {
-    actual: facts.avgSeconds, // null if none completed
+    actual: facts.avgSeconds,
     target: resolveTarget('AVERAGE_COMPLETION_TIME', periodKey),
+    achievement: null, // lower-is-better metric; no % achievement
     unit: 'SECONDS',
   };
 
   metrics.COMPLETED_TASKS = {
     actual: facts.completed,
     target: resolveTarget('COMPLETED_TASKS', periodKey),
+    achievement: resolveTarget('COMPLETED_TASKS', periodKey) ? round1((facts.completed / resolveTarget('COMPLETED_TASKS', periodKey)) * 100) : null,
     unit: 'COUNT',
   };
 
   metrics.QUANTITY_COMPLETED = {
     actual: facts.quantity,
     target: resolveTarget('QUANTITY_COMPLETED', periodKey),
+    achievement: resolveTarget('QUANTITY_COMPLETED', periodKey) ? round1((facts.quantity / resolveTarget('QUANTITY_COMPLETED', periodKey)) * 100) : null,
     unit: 'COUNT',
   };
 
-  // achievement = productivity points actual/target*100
-  const ach = (ptsRule && ptsRule.target_value && Number(ptsRule.target_value) > 0)
-    ? (facts.points / Number(ptsRule.target_value)) * 100
-    : null;
-  metrics.TARGET_ACHIEVEMENT = {
-    actual: ach == null ? null : round1(ach),
-    target: ptsRule ? Number(ptsRule.target_value) : null,
-    unit: 'PERCENT',
-  };
 
   return { facts, metrics };
 }
