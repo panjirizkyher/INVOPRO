@@ -19,14 +19,19 @@ export function notFoundHandler(req, res) {
 
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, _next) {
+  // Multer errors (file too large, unexpected field, etc.) are client-side
+  // contract violations → 400, never 500.
+  const isMulter = err?.name === 'MulterError';
   const isApp = err instanceof AppError;
-  const status = isApp ? err.status : 500;
-  const code = isApp ? err.code : 'INTERNAL_ERROR';
+  const status = isMulter ? 400 : isApp ? err.status : 500;
+  const code = isMulter ? 'UPLOAD_ERROR' : isApp ? err.code : 'INTERNAL_ERROR';
 
   // Unexpected errors get a generic message — the real one only goes to logs.
-  const message = isApp
-    ? err.message
-    : 'Terjadi kesalahan pada server. Silakan coba lagi.';
+  const message = isMulter
+    ? 'File tidak valid atau melebihi batas ukuran (maks 10MB).'
+    : isApp
+      ? err.message
+      : 'Terjadi kesalahan pada server. Silakan coba lagi.';
 
   const logMeta = {
     code,

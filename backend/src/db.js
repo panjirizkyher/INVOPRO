@@ -217,6 +217,44 @@ addColumnIfMissing('master_task_types', 'requires_quantity', `ALTER TABLE master
 addColumnIfMissing('master_task_types', 'allows_custom_name', `ALTER TABLE master_task_types ADD COLUMN allows_custom_name INTEGER DEFAULT 0`);
 addColumnIfMissing('master_task_types', 'display_order', `ALTER TABLE master_task_types ADD COLUMN display_order INTEGER`);
 
+// ---- TASK 005: soft-delete support for master data ----
+// Add is_active / deleted_at to master tables that lack them (idempotent).
+['warehouses', 'areas', 'zones', 'racks', 'bins', 'items', 'master_priorities', 'master_report_types',
+ 'master_status', 'master_departments', 'sla_config'].forEach((t) => {
+  addColumnIfMissing(t, 'is_active', `ALTER TABLE ${t} ADD COLUMN is_active INTEGER DEFAULT 1`);
+  addColumnIfMissing(t, 'deleted_at', `ALTER TABLE ${t} ADD COLUMN deleted_at TEXT`);
+});
+// task types get is_active too (was missing)
+addColumnIfMissing('master_task_types', 'is_active', `ALTER TABLE master_task_types ADD COLUMN is_active INTEGER DEFAULT 1`);
+addColumnIfMissing('master_task_types', 'deleted_at', `ALTER TABLE master_task_types ADD COLUMN deleted_at TEXT`);
+
+// ---- TASK 005: import job tracking ----
+db.exec(`
+CREATE TABLE IF NOT EXISTS import_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  import_type TEXT NOT NULL,
+  filename TEXT,
+  uploaded_by INTEGER,
+  status TEXT DEFAULT 'PENDING',   -- PENDING|PREVIEWED|COMPLETED|FAILED|PARTIAL
+  total_rows INTEGER DEFAULT 0,
+  success_rows INTEGER DEFAULT 0,
+  failed_rows INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  completed_at TEXT,
+  FOREIGN KEY (uploaded_by) REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS import_errors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  import_job_id INTEGER,
+  row_number INTEGER,
+  field TEXT,
+  error_code TEXT,
+  message TEXT,
+  raw_value TEXT,
+  FOREIGN KEY (import_job_id) REFERENCES import_jobs(id)
+);
+`);
+
 // ---- TASK 002: Productivity Engine schema (PRD §33, §42) ----
 // Points stored as INTEGER centi-points (1 point = 100) to avoid float drift.
 db.exec(`

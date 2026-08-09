@@ -10,7 +10,27 @@ const PERMISSIONS = [
   'master:view','master:manage','config:system','config:permission','user:manage',
   // TASK 002: productivity permissions
   'productivity:view','productivity:rule:view','productivity:rule:create',
-  'productivity:rule:update','productivity:rule:activate'
+  'productivity:rule:update','productivity:rule:activate',
+  // TASK 005: granular master data permissions
+  'master:warehouse:view','master:warehouse:create','master:warehouse:update','master:warehouse:delete',
+  'master:area:view','master:area:create','master:area:update','master:area:delete',
+  'master:zone:view','master:zone:create','master:zone:update','master:zone:delete',
+  'master:rack:view','master:rack:create','master:rack:update','master:rack:delete',
+  'master:bin:view','master:bin:create','master:bin:update','master:bin:delete',
+  'master:item:view','master:item:create','master:item:update','master:item:delete',
+  'master:task_type:view','master:task_type:create','master:task_type:update','master:task_type:delete',
+  'master:priority:view','master:priority:create','master:priority:update','master:priority:delete',
+  'master:status:view','master:status:create','master:status:update','master:status:delete',
+  'master:report_type:view','master:report_type:create','master:report_type:update','master:report_type:delete',
+  'master:department:view','master:department:create','master:department:update','master:department:delete',
+  'master:sla:view','master:sla:create','master:sla:update','master:sla:delete',
+  'master:kpi_rule:view','master:kpi_rule:create','master:kpi_rule:update','master:kpi_rule:delete',
+  'master:productivity_rule:view','master:productivity_rule:create','master:productivity_rule:update','master:productivity_rule:delete',
+  'master:user:view','master:user:create','master:user:update','master:user:delete',
+  'master:role:view','master:role:create','master:role:update','master:role:delete',
+  'master:permission:view','master:permission:create','master:permission:update','master:permission:delete',
+  'import:bin','import:item','import:daily_report','import:cycle_count',
+  'export:tickets','export:productivity','export:kpi','export:dashboard','export:daily_report','export:cycle_count','export:bin','export:item',
 ];
 
 const ROLES = [
@@ -18,7 +38,26 @@ const ROLES = [
   { name:'inventory_staff', label:'Inventory Staff', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','kpi:view_own','productivity:view'] },
   { name:'leader', label:'Leader Inventory', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','dashboard:team','report:view','productivity:view','productivity:rule:view'] },
   { name:'supervisor', label:'Supervisor', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','productivity:view','productivity:rule:view'] },
-  { name:'admin', label:'Admin', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','master:view','master:manage','user:manage','productivity:view','productivity:rule:view','productivity:rule:create','productivity:rule:update','productivity:rule:activate'] },
+  { name:'admin', label:'Admin', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','master:view','master:manage','user:manage','productivity:view','productivity:rule:view','productivity:rule:create','productivity:rule:update','productivity:rule:activate',
+    'master:warehouse:view','master:warehouse:create','master:warehouse:update','master:warehouse:delete',
+    'master:area:view','master:area:create','master:area:update','master:area:delete',
+    'master:zone:view','master:zone:create','master:zone:update','master:zone:delete',
+    'master:rack:view','master:rack:create','master:rack:update','master:rack:delete',
+    'master:bin:view','master:bin:create','master:bin:update','master:bin:delete',
+    'master:item:view','master:item:create','master:item:update','master:item:delete',
+    'master:task_type:view','master:task_type:create','master:task_type:update','master:task_type:delete',
+    'master:priority:view','master:priority:create','master:priority:update','master:priority:delete',
+    'master:status:view','master:status:create','master:status:update','master:status:delete',
+    'master:report_type:view','master:report_type:create','master:report_type:update','master:report_type:delete',
+    'master:department:view','master:department:create','master:department:update','master:department:delete',
+    'master:sla:view','master:sla:create','master:sla:update','master:sla:delete',
+    'master:kpi_rule:view','master:kpi_rule:create','master:kpi_rule:update','master:kpi_rule:delete',
+    'master:productivity_rule:view','master:productivity_rule:create','master:productivity_rule:update','master:productivity_rule:delete',
+    'master:user:view','master:user:create','master:user:update','master:user:delete',
+    'master:role:view','master:role:create','master:role:update','master:role:delete',
+    'master:permission:view','master:permission:create','master:permission:update','master:permission:delete',
+    'import:bin','import:item','import:daily_report','import:cycle_count',
+    'export:tickets','export:productivity','export:kpi','export:dashboard','export:daily_report','export:cycle_count','export:bin','export:item'] },
   { name:'super_user', label:'Super User', perms:[...PERMISSIONS] }
 ];
 

@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+
+# test / runtime artifacts
+wipms.test.db
+uploads/
+test-tmp-*/
+*.log
+
+# env
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db

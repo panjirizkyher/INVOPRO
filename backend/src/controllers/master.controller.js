@@ -1,0 +1,35 @@
+import masterService from '../services/master.service.js';
+import { ok, created, asyncHandler, pageMeta } from '../utils/response.js';
+
+const num = (v, d = 1) => Math.max(1, Number(v) || d);
+
+export const list = asyncHandler((req, res) => {
+  const result = masterService.list(req.params.resource, {
+    page: num(req.query.page),
+    perPage: Math.min(100, num(req.query.per_page, 20)),
+    search: req.query.search || '',
+    sort: req.query.sort || 'id',
+    order: req.query.order === 'DESC' ? 'DESC' : 'ASC',
+    active: req.query.active || '',
+  }, req.user);
+  return ok(res, result.rows, pageMeta(result.page, result.perPage, result.total));
+});
+
+export const getOne = asyncHandler((req, res) =>
+  ok(res, masterService.get(req.params.resource, Number(req.params.id), req.user))
+);
+
+export const create = asyncHandler((req, res) =>
+  created(res, masterService.create(req.params.resource, req.body, req.user))
+);
+
+export const update = asyncHandler((req, res) =>
+  ok(res, masterService.update(req.params.resource, Number(req.params.id), req.body, req.user))
+);
+
+export const setActive = asyncHandler((req, res) => {
+  const active = req.body.active === true || req.body.active === 'true' || req.body.active === 1;
+  return ok(res, masterService.setActive(req.params.resource, Number(req.params.id), active, req.user));
+});
+
+export default { list, getOne, create, update, setActive };
