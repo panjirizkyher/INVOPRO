@@ -62,6 +62,16 @@ export const config = {
   db: {
     // test suites override this with an isolated file
     file: optional('DB_FILE', path.resolve(__dirname, '../../wipms.db')),
+    // 005G: driver switch. 'sqlite' (dev/test, default) | 'pg' (production, 1000-user)
+    driver: optional('DB_DRIVER', 'sqlite'),
+    pg: {
+      host: optional('PGHOST', 'localhost'),
+      port: num('PGPORT', 5432),
+      user: optional('PGUSER', 'wipms'),
+      password: optional('PGPASSWORD', ''),
+      database: optional('PGDATABASE', 'wipms'),
+      max: num('PGPOOL_MAX', 10),
+    },
   },
 
   cors: {
