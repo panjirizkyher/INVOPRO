@@ -63,7 +63,7 @@ export function seedProductivityDb() {
   db; // side-effect import initializes schema
   const dbh = getDb();
   dbh.pragma('foreign_keys = ON');
-  dbh.exec('DELETE FROM import_errors; DELETE FROM import_jobs; DELETE FROM audit_logs; DELETE FROM productivity_transactions; DELETE FROM productivity_rules; DELETE FROM kpi_results; DELETE FROM kpi_rules; DELETE FROM tickets; DELETE FROM ticket_images; DELETE FROM ticket_comments; DELETE FROM ticket_history; DELETE FROM users; DELETE FROM role_permissions; DELETE FROM roles; DELETE FROM permissions; DELETE FROM master_task_types; DELETE FROM master_priorities; DELETE FROM master_status; DELETE FROM master_report_types; DELETE FROM master_departments; DELETE FROM sla_config; DELETE FROM bins; DELETE FROM racks; DELETE FROM zones; DELETE FROM areas; DELETE FROM warehouses;');
+  dbh.exec('DELETE FROM import_errors; DELETE FROM import_jobs; DELETE FROM audit_logs; DELETE FROM productivity_transactions; DELETE FROM productivity_rules; DELETE FROM kpi_results; DELETE FROM kpi_rules; DELETE FROM tickets; DELETE FROM ticket_images; DELETE FROM ticket_comments; DELETE FROM ticket_history; DELETE FROM users; DELETE FROM role_permissions; DELETE FROM roles; DELETE FROM permissions; DELETE FROM master_task_types; DELETE FROM master_priorities; DELETE FROM master_status; DELETE FROM master_report_types; DELETE FROM master_departments; DELETE FROM sla_config; DELETE FROM items; DELETE FROM bins; DELETE FROM racks; DELETE FROM zones; DELETE FROM areas; DELETE FROM warehouses;');
 
   // master data needed by ticket.service
   dbh.exec(`INSERT INTO master_priorities (id,name) VALUES (1,'Low'),(2,'Medium'),(3,'High'),(4,'Critical')`);
