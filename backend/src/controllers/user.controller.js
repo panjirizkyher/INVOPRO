@@ -5,6 +5,11 @@ import bcrypt from 'bcryptjs';
 
 const db = getDb();
 
+export const listRoles = asyncHandler(async (req, res) => {
+  const rows = await db.all('SELECT id, name, label FROM roles ORDER BY id');
+  ok(res, rows);
+});
+
 export const list = asyncHandler(async (req, res) => {
   const rows = await db.all(
     `SELECT u.id, u.email, u.username, u.full_name, u.employee_id, u.role_id, r.name AS role_name,
@@ -26,7 +31,7 @@ export const create = asyncHandler(async (req, res) => {
   const exists = await db.get('SELECT id FROM users WHERE email=? OR username=?', [email, username || null]);
   if (exists) throw new ValidationError('Email/username sudah ada');
   const hash = await bcrypt.hash(password, 10);
-  const id = db.insert(
+  const id = await db.insert(
     `INSERT INTO users (email, username, password_hash, full_name, role_id, employee_id, warehouse_id, department_id, is_active)
      VALUES (?,?,?,?,?,?,?,?,1)`,
     [email, username || null, hash, full_name, role_id, employee_id || null, warehouse_id || null, department_id || null],
@@ -38,7 +43,7 @@ export const update = asyncHandler(async (req, res) => {
   const { full_name, employee_id, warehouse_id, department_id, is_active } = req.body;
   const cur = await db.get('SELECT id FROM users WHERE id=?', [req.params.id]);
   if (!cur) throw new ValidationError('User tidak ditemukan');
-  db.run(
+  await db.run(
     `UPDATE users SET full_name=COALESCE(?,full_name), employee_id=COALESCE(?,employee_id),
        warehouse_id=COALESCE(?,warehouse_id), department_id=COALESCE(?,department_id),
        is_active=COALESCE(?,is_active) WHERE id=?`,
@@ -50,8 +55,8 @@ export const update = asyncHandler(async (req, res) => {
 export const setRole = asyncHandler(async (req, res) => {
   const { role_id } = req.body;
   if (!role_id) throw new ValidationError('role_id wajib');
-  db.run('UPDATE users SET role_id=? WHERE id=?', [role_id, req.params.id]);
+  await db.run('UPDATE users SET role_id=? WHERE id=?', [role_id, req.params.id]);
   ok(res, await db.get('SELECT id, role_id FROM users WHERE id=?', [req.params.id]));
 });
 
-export default { list, getOne, create, update, setRole };
+export default { list, getOne, create, update, setRole, listRoles };

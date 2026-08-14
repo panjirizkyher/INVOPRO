@@ -187,7 +187,8 @@ export const api = {
   updateUser: (id: number | string, body: Record<string, unknown>) =>
     request<any>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   setUserRole: (id: number | string, roleId: number) =>
-    request<any>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ roleId }) }),
+    request<any>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role_id: roleId }) }),
+  listRoles: () => request<any[]>('/roles'),
 
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {

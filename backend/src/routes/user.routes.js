@@ -6,6 +6,7 @@ import { requirePerm } from '../middleware/rbac.middleware.js';
 const router = Router();
 router.use(authenticate);
 router.get('/', requirePerm('user:manage'), ctrl.list);
+router.get('/roles', requirePerm('user:manage'), ctrl.listRoles);
 router.get('/:id', requirePerm('user:manage'), ctrl.getOne);
 router.post('/', requirePerm('user:manage'), ctrl.create);
 router.put('/:id', requirePerm('user:manage'), ctrl.update);
