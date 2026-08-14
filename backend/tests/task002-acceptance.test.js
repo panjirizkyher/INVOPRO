@@ -18,11 +18,12 @@ import ticketService from '../src/services/ticket.service.js';
 import prodService from '../src/services/productivity.service.js';
 import { computeCentiPoints } from '../src/domain/points.js';
 import { NotFoundError, BusinessRuleError, ConflictError, ValidationError, AuthorizationError } from '../src/utils/errors.js';
-import db from '../src/db.js';
+import { getDb } from '../src/config/database.js';
 
 let fx;
-beforeEach(() => {
-  fx = seedProductivityDb();
+const db = getDb();
+beforeEach(async () => {
+  fx = await seedProductivityDb();
 });
 
 function user(id, perms = []) {
@@ -141,8 +142,8 @@ describe('A9 atomic completion', () => {
   it('ticket + transaction commit together', async () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
     // db imported from ../src/db.js
-    const row = db.prepare('SELECT status_id FROM tickets WHERE id=?').get(t.id);
-    const tx = db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0').get(t.id);
+    const row = (await db.get('SELECT status_id FROM tickets WHERE id=?', [t.id]));
+    const tx = (await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0', [t.id]));
     expect(row.status_id).toBe(4);
     expect(tx.c).toBe(1);
   });
@@ -154,7 +155,7 @@ describe('A10 double completion no double productivity', () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
     await expect(ticketService.completeTicket(ST(), t.id, '1.2.3.4')).rejects.toThrow(ConflictError);
     // db imported from ../src/db.js
-    const tx = db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0').get(t.id);
+    const tx = (await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0', [t.id]));
     expect(tx.c).toBe(1);
   });
 });
@@ -168,8 +169,8 @@ describe('A11 missing productivity rule rejects completion', () => {
     for (const r of _rules) await prodService.setActive(r.id, false, SU());
     await expect(ticketService.completeTicket(ST(), ticket.id, '1.2.3.4')).rejects.toThrow(BusinessRuleError);
     // db imported from ../src/db.js
-    const row = db.prepare('SELECT status_id FROM tickets WHERE id=?').get(ticket.id);
-    const tx = db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=?').get(ticket.id);
+    const row = (await db.get('SELECT status_id FROM tickets WHERE id=?', [ticket.id]));
+    const tx = (await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=?', [ticket.id]));
     expect(row.status_id).not.toBe(4);
     expect(tx.c).toBe(0);
   });
@@ -199,7 +200,7 @@ describe('A13 claim race condition', () => {
     expect(w1.pic_id).toBe(fx.ids.st);
     await expect(ticketService.claimTicket(ST2(), t.id, '1.2.3.4')).rejects.toThrow(ConflictError);
     // db imported from ../src/db.js
-    const row = db.prepare('SELECT pic_id FROM tickets WHERE id=?').get(t.id);
+    const row = (await db.get('SELECT pic_id FROM tickets WHERE id=?', [t.id]));
     expect(row.pic_id).toBe(fx.ids.st);
   });
 });
@@ -258,7 +259,7 @@ describe('A18 quantity validated per task type', () => {
 describe('A19 productivity transaction snapshot rule', () => {
   it('stores rule_id + rule_version + points_per_unit snapshot', async () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
-    const tx = db.prepare('SELECT * FROM productivity_transactions WHERE ticket_id=?').get(t.id);
+    const tx = (await db.get('SELECT * FROM productivity_transactions WHERE ticket_id=?', [t.id]));
     expect(tx.rule_id).toBeTruthy();
     expect(tx.rule_version).toBe(1);
     expect(tx.points_per_unit_snapshot).toBe(100);
@@ -269,7 +270,7 @@ describe('A19 productivity transaction snapshot rule', () => {
 describe('A20 transaction traceable to source ticket', () => {
   it('source_type/source_id/ticket_id link back', async () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
-    const tx = db.prepare('SELECT source_type, source_id, ticket_id FROM productivity_transactions WHERE ticket_id=?').get(t.id);
+    const tx = (await db.get('SELECT source_type, source_id, ticket_id FROM productivity_transactions WHERE ticket_id=?', [t.id]));
     expect(tx.source_type).toBe('TICKET');
     expect(tx.source_id).toBe(t.id);
     expect(tx.ticket_id).toBe(t.id);
@@ -281,12 +282,12 @@ describe('B integration scenarios', () => {
   it('SCENARIO 1 NORMAL FLOW — all fields populated', async () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
     // db imported from ../src/db.js
-    const row = db.prepare('SELECT * FROM tickets WHERE id=?').get(t.id);
+    const row = (await db.get('SELECT * FROM tickets WHERE id=?', [t.id]));
     expect(row.pic_id).toBe(fx.ids.st);
     expect(row.start_time).toBeTruthy();
     expect(row.finish_time).toBeTruthy();
     expect(row.processing_seconds).toBeGreaterThanOrEqual(0);
-    const tx = db.prepare('SELECT * FROM productivity_transactions WHERE ticket_id=?').get(t.id);
+    const tx = (await db.get('SELECT * FROM productivity_transactions WHERE ticket_id=?', [t.id]));
     expect(tx.quantity).toBe(100);
     expect(tx.unit).toBe('LOCATION');
     expect(tx.points_earned).toBe(10000);
@@ -297,7 +298,7 @@ describe('B integration scenarios', () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
     await expect(ticketService.completeTicket(ST(), t.id, '1.2.3.4')).rejects.toThrow(ConflictError);
     // db imported from ../src/db.js
-    expect(db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0').get(t.id).c).toBe(1);
+    expect((await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0', [t.id])).c).toBe(1);
   });
 
   it('SCENARIO 3 CLAIM RACE — single winner', async () => {
@@ -305,7 +306,7 @@ describe('B integration scenarios', () => {
     await ticketService.claimTicket(ST(), t.id, '1.2.3.4');
     await expect(ticketService.claimTicket(ST2(), t.id, '1.2.3.4')).rejects.toThrow(ConflictError);
     // db imported from ../src/db.js
-    const pics = db.prepare('SELECT COUNT(*) c FROM tickets WHERE id=? AND pic_id IS NOT NULL').get(t.id).c;
+    const pics = (await db.get('SELECT COUNT(*) c FROM tickets WHERE id=? AND pic_id IS NOT NULL', [t.id])).c;
     expect(pics).toBe(1);
   });
 
@@ -316,8 +317,8 @@ describe('B integration scenarios', () => {
     await ticketService.claimTicket(ST(), t.id, '1.2.3.4');
     await expect(ticketService.completeTicket(ST(), t.id, '1.2.3.4')).rejects.toThrow(BusinessRuleError);
     // db imported from ../src/db.js
-    expect(db.prepare('SELECT status_id FROM tickets WHERE id=?').get(t.id).status_id).not.toBe(4);
-    expect(db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=?').get(t.id).c).toBe(0);
+    expect((await db.get('SELECT status_id FROM tickets WHERE id=?', [t.id])).status_id).not.toBe(4);
+    expect((await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=?', [t.id])).c).toBe(0);
   });
 
   it('SCENARIO 5 WRONG USER COMPLETE — rejection', async () => {
@@ -325,20 +326,20 @@ describe('B integration scenarios', () => {
     await ticketService.claimTicket(ST(), t.id, '1.2.3.4');
     await expect(ticketService.completeTicket(ST2(), t.id, '1.2.3.4')).rejects.toThrow(AuthorizationError);
     // db imported from ../src/db.js
-    expect(db.prepare('SELECT status_id FROM tickets WHERE id=?').get(t.id).status_id).not.toBe(4);
-    expect(db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=?').get(t.id).c).toBe(0);
+    expect((await db.get('SELECT status_id FROM tickets WHERE id=?', [t.id])).status_id).not.toBe(4);
+    expect((await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=?', [t.id])).c).toBe(0);
   });
 
   it('SCENARIO 6 INVALID TRANSITION OPEN->DONE', async () => {
     const t = await makeTicket('CYCLE_COUNT', 100);
     await expect(ticketService.completeTicket(ST(), t.id, '1.2.3.4')).rejects.toThrow(ConflictError);
     // db imported from ../src/db.js
-    expect(db.prepare('SELECT status_id FROM tickets WHERE id=?').get(t.id).status_id).toBe(1);
+    expect((await db.get('SELECT status_id FROM tickets WHERE id=?', [t.id])).status_id).toBe(1);
   });
 
   it('SCENARIO 7 RULE VERSIONING — historical snapshot preserved', async () => {
     const { t: t1 } = await fullFlow('CYCLE_COUNT', 100);
-    const tx1 = db.prepare('SELECT rule_version, points_per_unit_snapshot FROM productivity_transactions WHERE ticket_id=?').get(t1.id);
+    const tx1 = (await db.get('SELECT rule_version, points_per_unit_snapshot FROM productivity_transactions WHERE ticket_id=?', [t1.id]));
     expect(tx1.rule_version).toBe(1);
     expect(tx1.points_per_unit_snapshot).toBe(100);
 
@@ -346,11 +347,11 @@ describe('B integration scenarios', () => {
     await prodService.createVersion(rule.id, { points_per_unit: 150, effective_from: '2000-01-01 00:00:00' }, SU());
 
     const { t: t2 } = await fullFlow('CYCLE_COUNT', 100);
-    const tx2 = db.prepare('SELECT rule_version, points_per_unit_snapshot FROM productivity_transactions WHERE ticket_id=?').get(t2.id);
+    const tx2 = (await db.get('SELECT rule_version, points_per_unit_snapshot FROM productivity_transactions WHERE ticket_id=?', [t2.id]));
     expect(tx2.rule_version).toBe(2);
     expect(tx2.points_per_unit_snapshot).toBe(150);
 
-    const tx1b = db.prepare('SELECT rule_version, points_per_unit_snapshot FROM productivity_transactions WHERE ticket_id=?').get(t1.id);
+    const tx1b = (await db.get('SELECT rule_version, points_per_unit_snapshot FROM productivity_transactions WHERE ticket_id=?', [t1.id]));
     expect(tx1b.rule_version).toBe(1);
     expect(tx1b.points_per_unit_snapshot).toBe(100);
   });
@@ -372,8 +373,8 @@ describe('C atomicity proof', () => {
     await ticketService.claimTicket(ST(), t.id, '1.2.3.4');
     await expect(ticketService.completeTicket(ST(), t.id, '1.2.3.4')).rejects.toThrow(BusinessRuleError);
     // db imported from ../src/db.js
-    const row = db.prepare('SELECT status_id FROM tickets WHERE id=?').get(t.id);
-    const tx = db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0').get(t.id);
+    const row = (await db.get('SELECT status_id FROM tickets WHERE id=?', [t.id]));
+    const tx = (await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0', [t.id]));
     const doneAndNoTx = row.status_id === 4 && tx.c === 0;
     const processAndTx = row.status_id !== 4 && tx.c > 0;
     expect(doneAndNoTx).toBe(false);
@@ -393,11 +394,11 @@ describe('D database integrity', () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
     try { await ticketService.completeTicket(ST(), t.id, '1.2.3.4'); } catch { /* expected */ }
     // db imported from ../src/db.js
-    expect(db.prepare('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0').get(t.id).c).toBe(1);
+    expect((await db.get('SELECT COUNT(*) c FROM productivity_transactions WHERE ticket_id=? AND is_void=0', [t.id])).c).toBe(1);
   });
   it('status consistency: Done ticket has finish_time', async () => {
     const { t } = await fullFlow('CYCLE_COUNT', 100);
-    const row = db.prepare('SELECT status_id, finish_time FROM tickets WHERE id=?').get(t.id);
+    const row = (await db.get('SELECT status_id, finish_time FROM tickets WHERE id=?', [t.id]));
     expect(row.status_id).toBe(4);
     expect(row.finish_time).toBeTruthy();
   });
@@ -409,7 +410,7 @@ describe('E security', () => {
     const t = await makeTicket('CYCLE_COUNT', 100);
     await ticketService.claimTicket(ST(), t.id, '1.2.3.4');
     // db imported from ../src/db.js
-    const row = db.prepare('SELECT pic_id FROM tickets WHERE id=?').get(t.id);
+    const row = (await db.get('SELECT pic_id FROM tickets WHERE id=?', [t.id]));
     expect(row.pic_id).toBe(fx.ids.st);
   });
   it('user cannot change status via generic update (status_id blocked)', async () => {

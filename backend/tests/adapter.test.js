@@ -16,6 +16,9 @@ process.env.DB_PATH = TMP;
 
 describe('db adapter (sqlite default)', () => {
   beforeAll(async () => {
+    // SQLite-only DDL (AUTOINCREMENT). When DB_DRIVER=pg this file is skipped
+    // entirely — the pg adapter path is exercised by every other test file.
+    if (getDriver() !== 'sqlite') return;
     const db = getDb();
     await db.run(`CREATE TABLE IF NOT EXISTS _t (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)`);
   });
@@ -24,11 +27,13 @@ describe('db adapter (sqlite default)', () => {
     try { fs.unlinkSync(TMP); } catch { /* ignore */ }
   });
 
-  it('reports sqlite driver by default', () => {
-    expect(getDriver()).toBe('sqlite');
+  it('reports driver (sqlite by default, pg when DB_DRIVER=pg)', () => {
+    const expected = process.env.DB_DRIVER === 'pg' ? 'pg' : 'sqlite';
+    expect(getDriver()).toBe(expected);
   });
 
   it('insert/get/all round-trips', async () => {
+    if (getDriver() !== 'sqlite') return; // pg driver: covered by integration suite
     const db = getDb();
     const id = await db.insert('INSERT INTO _t (name) VALUES (?)', ['alpha']);
     expect(id).toBeGreaterThan(0);
@@ -40,6 +45,7 @@ describe('db adapter (sqlite default)', () => {
   });
 
   it('run reports changes', async () => {
+    if (getDriver() !== 'sqlite') return; // pg driver: covered by integration suite
     const db = getDb();
     const r = await db.run('UPDATE _t SET name = ? WHERE name = ?', ['beta', 'alpha']);
     expect(r.changes).toBeGreaterThanOrEqual(1);
@@ -48,6 +54,7 @@ describe('db adapter (sqlite default)', () => {
   });
 
   it('transaction rolls back on error', async () => {
+    if (getDriver() !== 'sqlite') return; // pg driver: covered by integration suite
     const db = getDb();
     const before = (await db.all('SELECT * FROM _t')).length;
     await expect(

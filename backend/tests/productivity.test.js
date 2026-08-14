@@ -11,14 +11,15 @@ import ticketService from '../src/services/ticket.service.js';
 import { computeCentiPoints, toDisplayPoints } from '../src/domain/points.js';
 import { NotFoundError, BusinessRuleError, ConflictError, ValidationError } from '../src/utils/errors.js';
 import { createApp } from '../src/app.js';
+import { getDb } from '../src/config/database.js';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { invalidatePermissionCache } from '../src/middleware/rbac.middleware.js';
 
 let fx;
-beforeEach(() => {
-  fx = seedProductivityDb();
+beforeEach(async () => {
+  fx = await seedProductivityDb();
 });
 
 function user(id, perms = []) {
@@ -148,8 +149,8 @@ describe('ticket completion -> productivity transaction', () => {
     await ticketService.claimTicket(user(fx.ids.st, ['ticket:claim']), t.id, '1.2.3.4');
     await expect(ticketService.completeTicket(user(fx.ids.st, ['ticket:complete']), t.id, '1.2.3.4'))
       .rejects.toThrow(BusinessRuleError);
-    const db = fx.db.prepare('SELECT status_id FROM tickets WHERE id=?').get(t.id);
-    expect(db.status_id).not.toBe(4); // not Done
+    const row = await getDb().get('SELECT status_id FROM tickets WHERE id=?', [t.id]);
+    expect(row.status_id).not.toBe(4); // not Done
   });
 });
 

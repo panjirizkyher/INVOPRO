@@ -8,15 +8,15 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { seedProductivityDb } from './prod-fixtures.js';
 import { createApp } from '../src/app.js';
-import db from '../src/db.js';
+import { getDb } from '../src/config/database.js';
 
 let app, tokens;
+const db = getDb();
 beforeEach(async () => {
-  seedProductivityDb();
+  await seedProductivityDb();
   // prod-fixtures uses a non-verifiable hash; set a real bcrypt hash for login
-  const dbh = db;
   const hash = bcrypt.hashSync('password123', 10);
-  dbh.prepare("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com')").run(hash);
+  await db.run("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com')", [hash]);
   app = express();
   app.use(createApp()); // standalone layered API
   const login = async (email) => {
@@ -83,7 +83,7 @@ describe('TASK 005A — Master Data', () => {
   it('6. soft delete keeps historical row', async () => {
     const c = await request(app).post('/api/v1/master-data/warehouse').set(...Object.entries(SU())[0]).send({ name: 'Keep', code: 'KP1' });
     await request(app).patch(`/api/v1/master-data/warehouse/${c.body.data.id}/status`).set(...Object.entries(SU())[0]).send({ active: false });
-    const row = db.prepare('SELECT * FROM warehouses WHERE id=?').get(c.body.data.id);
+    const row = (await db.get('SELECT * FROM warehouses WHERE id=?', [c.body.data.id]));
     expect(row.deleted_at).not.toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe('TASK 005A — Master Data', () => {
 
   it('10. audit log written on create', async () => {
     const c = await request(app).post('/api/v1/master-data/warehouse').set(...Object.entries(SU())[0]).send({ name: 'Aud', code: 'AU1' });
-    const logs = db.prepare("SELECT * FROM audit_logs WHERE action='CREATE_MASTER' AND table_name='warehouses' AND record_id=?").all(c.body.data.id);
+    const logs = (await db.all("SELECT * FROM audit_logs WHERE action='CREATE_MASTER' AND table_name='warehouses' AND record_id=?", [c.body.data.id]));
     expect(logs.length).toBe(1);
   });
 });

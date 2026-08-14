@@ -94,16 +94,22 @@ async function seed() {
     }
   }
 
-  // Master data
+  // Master data — check-then-insert (idempotent on BOTH drivers: these tables
+  // have no UNIQUE(name) constraint, so insertIgnore/INSERT OR IGNORE cannot
+  // dedupe them. Running seed twice must not produce duplicate master rows.
   const def = async (t, rows) => {
-    for (const x of rows) await insertIgnore(`INSERT INTO ${t} (name) VALUES (?)`, [x]);
+    for (const x of rows) {
+      const exists = await db.get(`SELECT id FROM ${t} WHERE name = ?`, [x]);
+      if (!exists) await db.run(`INSERT INTO ${t} (name) VALUES (?)`, [x]);
+    }
   };
   await def('master_departments', ['Inventory','Quality','Outbound','Inbound','Engineering']);
   await def('master_task_types', ['Tambah BIN','Hapus BIN','Update BIN','Relokasi Barang','Cycle Count','Stock Opname','Mark Out','Investigasi Selisih','Label BIN','Update Master','Lainnya']);
   await def('master_priorities', ['Low','Medium','High','Critical']);
   await def('master_report_types', ['Cycle Count','Stock Opname','Mark Out','Relocation','Bin Creation','Bin Deletion','Investigation','Adjustment','Lainnya']);
   await def('master_status', ['Open','Claimed','Process','Done']);
-  await insertIgnore('INSERT INTO warehouses (name,code,location) VALUES (?,?,?)', ['Warehouse Pusat','WH01','Jakarta']);
+  const whExists = await db.get("SELECT id FROM warehouses WHERE code = 'WH01'");
+  if (!whExists) await insertIgnore('INSERT INTO warehouses (name,code,location) VALUES (?,?,?)', ['Warehouse Pusat','WH01','Jakarta']);
 
   // KPI rules default
   const now = nowIso();

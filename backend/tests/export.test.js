@@ -12,26 +12,26 @@ import fs from 'node:fs';
 import ExcelJS from 'exceljs';
 import { seedProductivityDb } from './prod-fixtures.js';
 import { createApp } from '../src/app.js';
-import db from '../src/db.js';
+import { getDb } from '../src/config/database.js';
 import exportService from '../src/services/export.service.js';
 
 let app, tokens, tmpDir;
 beforeEach(async () => {
-  seedProductivityDb();
-  const dbh = db;
+  await seedProductivityDb();
+  const db = getDb();
   const hash = bcrypt.hashSync('password123', 10);
-  dbh.prepare("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com','bm@wipms.com')").run(hash);
+  await db.run("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com','bm@wipms.com')", [hash]);
   // seed some data to export
-  const wh = dbh.prepare("INSERT INTO warehouses (name,code) VALUES ('WH','x')").run();
-  const ar = dbh.prepare('INSERT INTO areas (warehouse_id,name,code) VALUES (?,?,?)').run(wh.lastInsertRowid, 'A', 'AC');
-  const zo = dbh.prepare('INSERT INTO zones (area_id,name,code) VALUES (?,?,?)').run(ar.lastInsertRowid, 'Z', 'ZC');
-  const ra = dbh.prepare('INSERT INTO racks (zone_id,name,code) VALUES (?,?,?)').run(zo.lastInsertRowid, 'R', 'RK1');
-  dbh.prepare('INSERT INTO bins (rack_id,bin_code,description) VALUES (?,?,?)').run(ra.lastInsertRowid, 'B1', 'bin one');
-  dbh.prepare("INSERT INTO items (sku,name,uom,description) VALUES ('SKU1','Item1','pcs','desc')").run();
-  dbh.prepare("INSERT INTO master_report_types (name) VALUES ('Cycle Count')").run();
-  dbh.prepare("INSERT INTO master_task_types (name,code) VALUES ('Cycle Count','CYCLE')").run();
-  const suId = dbh.prepare("SELECT id FROM users WHERE email='su@wipms.com'").get().id;
-  dbh.prepare("INSERT INTO kpi_results (user_id,metric,period_type,period_key,actual_value,achievement_value,calculated_at) VALUES (?, 'accuracy','daily','2026-08-09',98.5,92.0,'2026-08-09T00:00:00Z')").run(suId);
+  const wh = await db.insert("INSERT INTO warehouses (name,code) VALUES ('WH','x')", []);
+  const ar = await db.insert('INSERT INTO areas (warehouse_id,name,code) VALUES (?,?,?)', [wh, 'A', 'AC']);
+  const zo = await db.insert('INSERT INTO zones (area_id,name,code) VALUES (?,?,?)', [ar, 'Z', 'ZC']);
+  const ra = await db.insert('INSERT INTO racks (zone_id,name,code) VALUES (?,?,?)', [zo, 'R', 'RK1']);
+  await db.run('INSERT INTO bins (rack_id,bin_code,description) VALUES (?,?,?)', [ra, 'B1', 'bin one']);
+  await db.run("INSERT INTO items (sku,name,uom,description) VALUES ('SKU1','Item1','pcs','desc')", []);
+  await db.run("INSERT INTO master_report_types (name) VALUES ('Cycle Count')", []);
+  await db.run("INSERT INTO master_task_types (name,code) VALUES ('Cycle Count','CYCLE')", []);
+  const suId = (await db.get("SELECT id FROM users WHERE email='su@wipms.com'", [])).id;
+  await db.run("INSERT INTO kpi_results (user_id,metric,period_type,period_key,actual_value,achievement_value,calculated_at) VALUES (?, 'accuracy','daily','2026-08-09',98.5,92.0,'2026-08-09T00:00:00Z')", [suId]);
   app = express();
   app.use(createApp());
   const login = async (email) => (await request(app).post('/api/v1/auth/login').send({ email, password: 'password123' })).body?.data?.token;
@@ -80,7 +80,7 @@ describe('TASK 005D — Excel Export', () => {
 
   it('3. audit log written on export', async () => {
     await request(app).get('/api/v1/export/bin').set(...Object.entries(A(tokens.su))[0]);
-    const logs = db.prepare("SELECT * FROM audit_logs WHERE action='EXPORT' AND table_name='export'").all();
+    const logs = await getDb().all("SELECT * FROM audit_logs WHERE action='EXPORT' AND table_name='export'", []);
     expect(logs.length).toBeGreaterThanOrEqual(1);
     expect(logs[0].changes).toContain('bin');
   });

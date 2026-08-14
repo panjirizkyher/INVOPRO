@@ -10,11 +10,12 @@ import ticketService from '../src/services/ticket.service.js';
 import prodService from '../src/services/productivity.service.js';
 import kpiService from '../src/services/kpi.service.js';
 import kpiRepo from '../src/repositories/kpi.repository.js';
-import db from '../src/db.js';
+import { getDb } from '../src/config/database.js';
 
 let fx;
-beforeEach(() => {
-  fx = seedProductivityDb();
+const db = getDb();
+beforeEach(async () => {
+  fx = await seedProductivityDb();
 });
 
 function user(id, perms = []) { return { id, role_id: 1, _perms: new Set(perms), _canViewAll: false }; }
@@ -59,12 +60,12 @@ describe('KPI rules (configurable + versioned)', () => {
 });
 
 describe('KPI metrics from productivity_transactions', () => {
-  beforeEach(() => {
-    seedRule('PRODUCTIVITY_POINTS', 250, 'MONTHLY');
+  beforeEach(async () => {
+    await seedRule('PRODUCTIVITY_POINTS', 250, 'MONTHLY');
   });
   // grab the WIB period_date actually stored on the user's latest transaction
-  function dbPeriod(type) {
-    const pd = db.prepare('SELECT period_date FROM productivity_transactions WHERE user_id=? ORDER BY id DESC LIMIT 1').get(fx.ids.st);
+  async function dbPeriod(type) {
+    const pd = await db.get('SELECT period_date FROM productivity_transactions WHERE user_id=? ORDER BY id DESC LIMIT 1', [fx.ids.st]);
     if (!pd) return kpiService.periodKeyFromTimestamp(new Date().toISOString().replace('T', ' ').slice(0, 19), type);
     // period_date is already WIB 'YYYY-MM-DD'; derive the key directly
     if (type === 'DAILY') return pd.period_date;
@@ -77,22 +78,22 @@ describe('KPI metrics from productivity_transactions', () => {
   }
   it('2. daily KPI aggregates transactions', async () => {
     await completeFlow('CYCLE_COUNT', 100); // 10000 centi
-    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'DAILY', dbPeriod('DAILY'));
+    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'DAILY', await dbPeriod('DAILY'));
     expect(metrics.PRODUCTIVITY_POINTS.actual).toBe(10000);
   });
   it('3. weekly KPI aggregates', async () => {
     await completeFlow('CYCLE_COUNT', 50);
-    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'WEEKLY', dbPeriod('WEEKLY'));
+    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'WEEKLY', await dbPeriod('WEEKLY'));
     expect(metrics.PRODUCTIVITY_POINTS.actual).toBe(5000);
   });
   it('4. monthly KPI aggregates', async () => {
     await completeFlow('CYCLE_COUNT', 30);
-    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'MONTHLY', dbPeriod('MONTHLY'));
+    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'MONTHLY', await dbPeriod('MONTHLY'));
     expect(metrics.PRODUCTIVITY_POINTS.actual).toBe(3000);
   });
   it('5. user KPI computes all metrics', async () => {
     await completeFlow('CYCLE_COUNT', 100);
-    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'MONTHLY', dbPeriod('MONTHLY'));
+    const { metrics } = await kpiService.computeForUser(fx.ids.st, 'MONTHLY', await dbPeriod('MONTHLY'));
     expect(metrics.PRODUCTIVITY_POINTS.actual).toBe(10000);
     expect(metrics.COMPLETED_TASKS.actual).toBe(1);
     expect(metrics.QUANTITY_COMPLETED.actual).toBe(100);
@@ -101,7 +102,7 @@ describe('KPI metrics from productivity_transactions', () => {
     await completeFlow('CYCLE_COUNT', 100, ST());
     const t2 = await makeTicket('CYCLE_COUNT', 50);
     await ticketService.claimTicket(user(fx.ids.st2, ['ticket:claim']), t2.id, '1.2.3.4');
-    const mo = dbPeriod('MONTHLY');
+    const mo = await dbPeriod('MONTHLY');
     const team = await kpiService.computeTeam('MONTHLY', mo);
     expect(team.totalCompleted).toBe(1);
     expect(team.completionRate).toBe(50); // 1 assigned-completed / 2 assigned
@@ -109,7 +110,7 @@ describe('KPI metrics from productivity_transactions', () => {
   it('7. leaderboard ranks by productivity desc', async () => {
     await completeFlow('CYCLE_COUNT', 100, ST());           // 10000
     await completeFlow('ADD_BIN', 5, user(fx.ids.st2, ['ticket:claim', 'ticket:complete'])); // 500
-    const mo = dbPeriod('MONTHLY');
+    const mo = await dbPeriod('MONTHLY');
     const board = await kpiService.rankPeriod('MONTHLY', mo, 'PRODUCTIVITY_POINTS');
     expect(board[0].user_id).toBe(fx.ids.st);
     expect(board[0].productivityPoints).toBe(10000);
@@ -128,8 +129,8 @@ describe('KPI achievements & rates', () => {
     const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
     const pd = await kpiService.periodKeyFromTimestamp(now, 'DAILY');   // full WIB date 'YYYY-MM-DD'
     const mo = await kpiService.periodKeyFromTimestamp(now, 'MONTHLY'); // 'YYYY-MM'
-    db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculation_note) VALUES (?, 'TICKET', 1, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 10000, 1, 0, ?, 't')").run(fx.ids.st, pd);
-    db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculation_note) VALUES (?, 'TICKET', 2, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 20000, 1, 0, ?, 't')").run(fx.ids.st2, pd);
+    await db.run("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculation_note) VALUES (?, 'TICKET', 1, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 10000, 1, 0, ?, 't')", [fx.ids.st, pd]);
+    await db.run("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculation_note) VALUES (?, 'TICKET', 2, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 20000, 1, 0, ?, 't')", [fx.ids.st2, pd]);
     const b = (await kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo)).metrics.PRODUCTIVITY_POINTS;
     const a = (await kpiService.computeForUser(fx.ids.st2, 'MONTHLY', mo)).metrics.PRODUCTIVITY_POINTS;
     expect(b.achievement).toBe(40); // 10000/25000*100 = 40
@@ -151,15 +152,15 @@ describe('KPI achievements & rates', () => {
     const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
     const pd = await kpiService.periodKeyFromTimestamp(now, 'DAILY');   // full WIB date
     const mo = await kpiService.periodKeyFromTimestamp(now, 'MONTHLY'); // 'YYYY-MM'
-    const rid = db.prepare('SELECT id FROM productivity_rules LIMIT 1').get().id;
-    for (let i = 0; i < 3; i++) db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date) VALUES (?, 'TICKET', ?, NULL, ?, 1, 1, 'X', 100, 1, 0, ?)").run(fx.ids.st, i + 10, rid, pd);
-    db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date) VALUES (?, 'TICKET', 99, NULL, ?, 1, 1, 'X', 100, 0, 0, ?)").run(fx.ids.st, rid, pd);
+    const rid = (await db.get('SELECT id FROM productivity_rules LIMIT 1', [])).id;
+    for (let i = 0; i < 3; i++) await db.run("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date) VALUES (?, 'TICKET', ?, NULL, ?, 1, 1, 'X', 100, 1, 0, ?)", [fx.ids.st, i + 10, rid, pd]);
+    await db.run("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date) VALUES (?, 'TICKET', 99, NULL, ?, 1, 1, 'X', 100, 0, 0, ?)", [fx.ids.st, rid, pd]);
     const sla = (await kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo)).metrics.SLA_ACHIEVEMENT;
     expect(sla.actual).toBe(75); // 3/4*100
   });
   it('10. average completion time from completed tickets', async () => {
     await completeFlow('CYCLE_COUNT', 100, ST());
-    db.prepare("UPDATE tickets SET processing_seconds=1200 WHERE pic_id=? AND status_id=(SELECT id FROM master_status WHERE name='Done')").run(fx.ids.st);
+    await db.run("UPDATE tickets SET processing_seconds=1200 WHERE pic_id=? AND status_id=(SELECT id FROM master_status WHERE name='Done')", [fx.ids.st]);
     const mo = await kpiService.periodKeyFromTimestamp(new Date().toISOString().replace('T', ' ').slice(0, 19), 'MONTHLY');
     const avg = (await kpiService.computeForUser(fx.ids.st, 'MONTHLY', mo)).metrics.AVERAGE_COMPLETION_TIME;
     expect(avg.actual).toBe(1200);
@@ -179,8 +180,8 @@ describe('KPI history & recalculation', () => {
     expect(row.target_value_snapshot).toBe(25000); // centi-points
     expect(row.achievement_value).toBe(40); // 10000/25000*100
   });
-  it('14. timezone WIB boundary — UTC midnight maps to WIB date', () => {
-    db.prepare("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculated_at) VALUES (?, 'TICKET', 1, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 100, 1, 0, '2026-08-09', '2026-08-08 17:00:00')").run(fx.ids.st);
+  it('14. timezone WIB boundary — UTC midnight maps to WIB date', async () => {
+    await db.run("INSERT INTO productivity_transactions (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculated_at) VALUES (?, 'TICKET', 1, NULL, (SELECT id FROM productivity_rules LIMIT 1), 1, 1, 'X', 100, 1, 0, '2026-08-09', '2026-08-08 17:00:00')", [fx.ids.st]);
     const pk = kpiService.periodKeyFromTimestamp('2026-08-08 17:00:00', 'DAILY');
     expect(pk).toBe('2026-08-09'); // WIB +7h
   });

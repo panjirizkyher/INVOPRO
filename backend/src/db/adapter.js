@@ -16,9 +16,18 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import fs from 'node:fs';
-import { Pool } from 'pg';
+import pg from 'pg';
 import config from '../config/index.js';
 import dbModule from '../db.js';
+
+// Postgres returns INT8/BIGINT (e.g. COUNT(*), SUM()) and NUMERIC as strings.
+// Parse them back to JS numbers so callers get the same types as SQLite.
+pg.types.setTypeParser(20, (v) => parseInt(v, 10));    // int8 / bigint
+pg.types.setTypeParser(21, (v) => parseInt(v, 10));    // int2 / smallint
+pg.types.setTypeParser(23, (v) => parseInt(v, 10));    // int4 / integer
+pg.types.setTypeParser(1700, (v) => parseFloat(v));    // numeric / decimal
+
+const { Pool } = pg;
 
 let sqliteDb = null;
 let pgPool = null;

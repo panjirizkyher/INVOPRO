@@ -9,10 +9,10 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { seedProductivityDb } from './prod-fixtures.js';
 import ticketService from '../src/services/ticket.service.js';
 import prodService from '../src/services/productivity.service.js';
-import db from '../src/db.js';
+import { getDb } from '../src/config/database.js';
 
 let fx;
-beforeEach(() => { fx = seedProductivityDb(); });
+beforeEach(async () => { fx = await seedProductivityDb(); });
 
 function user(id, perms = []) { return { id, role_id: 1, _perms: new Set(perms), _canViewAll: false }; }
 function ST() { return user(fx.ids.st, ['ticket:claim', 'ticket:complete', 'ticket:view_all', 'productivity:view']); }
@@ -28,21 +28,23 @@ async function completeFlow(taskCode, qty, who = ST()) {
 }
 
 let _srcId = 0;
-function insertTxn(userId, taskCode, points, periodDate) {
-  const dbh = db;
-  const rule = dbh.prepare('SELECT id FROM productivity_rules WHERE task_type_id = ? LIMIT 1').get(fx.ids.tt[taskCode].id);
+async function insertTxn(userId, taskCode, points, periodDate) {
+  const db = getDb();
+  const rule = await db.get('SELECT id FROM productivity_rules WHERE task_type_id = ? LIMIT 1', [fx.ids.tt[taskCode].id]);
   _srcId += 1;
-  dbh.prepare(`INSERT INTO productivity_transactions
+  await db.run(
+    `INSERT INTO productivity_transactions
     (user_id, source_type, source_id, ticket_id, rule_id, rule_version, quantity, unit, points_earned, is_within_sla, is_void, period_date, calculated_at)
-    VALUES (?, 'MANUAL', ?, NULL, ?, 1, 1, 'X', ?, 1, 0, ?, ?)`)
-    .run(userId, _srcId, rule.id, points, periodDate, `${periodDate} 10:00:00`);
+    VALUES (?, 'MANUAL', ?, NULL, ?, 1, 1, 'X', ?, 1, 0, ?, ?)`,
+    [userId, _srcId, rule.id, points, periodDate, `${periodDate} 10:00:00`]
+  );
 }
 
 describe('Productivity by Task Type', () => {
   it('1. aggregates SUM(points_earned) GROUP BY task_type from productivity_transactions', async () => {
-    insertTxn(fx.ids.st, 'CYCLE_COUNT', 3000, '2026-08-09');
-    insertTxn(fx.ids.st, 'CYCLE_COUNT', 1000, '2026-08-09');
-    insertTxn(fx.ids.st, 'MARK_OUT', 1500, '2026-08-09');
+    await insertTxn(fx.ids.st, 'CYCLE_COUNT', 3000, '2026-08-09');
+    await insertTxn(fx.ids.st, 'CYCLE_COUNT', 1000, '2026-08-09');
+    await insertTxn(fx.ids.st, 'MARK_OUT', 1500, '2026-08-09');
     const rows = await prodService.productivityByTaskType(null);
     const cc = rows.find((r) => r.task_type === 'Cycle Count');
     const mo = rows.find((r) => r.task_type === 'Mark Out');
@@ -56,7 +58,7 @@ describe('Productivity by Task Type', () => {
     // create + complete a ticket (writes its own transaction) but ALSO insert a separate
     // transaction with a different point value. The widget must reflect transactions only.
     await completeFlow('CYCLE_COUNT', 100); // 10000 centi = 100 pts via rule
-    insertTxn(fx.ids.st, 'CYCLE_COUNT', 7777, '2026-08-09'); // explicit separate txn
+    await insertTxn(fx.ids.st, 'CYCLE_COUNT', 7777, '2026-08-09'); // explicit separate txn
     const rows = await prodService.productivityByTaskType(null);
     const cc = rows.find((r) => r.task_type === 'Cycle Count');
     // 10000 (from completed ticket) + 7777 (explicit) = 17777, proving aggregation is from transactions
@@ -64,15 +66,19 @@ describe('Productivity by Task Type', () => {
   });
 
   it('3. period=today filters by WIB period_date', async () => {
-    const dbh = db;
-    const ins = (taskCode, pts, dateExpr) => {
-      const rule = dbh.prepare('SELECT id FROM productivity_rules WHERE task_type_id = ? LIMIT 1').get(fx.ids.tt[taskCode].id);
+    const db = getDb();
+    const wibToday = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const wibYesterday = new Date(Date.now() + 7 * 3600 * 1000 - 86400000).toISOString().slice(0, 10);
+    const ins = async (taskCode, pts, dateStr) => {
+      const rule = await db.get('SELECT id FROM productivity_rules WHERE task_type_id = ? LIMIT 1', [fx.ids.tt[taskCode].id]);
       _srcId += 1;
-      dbh.prepare(`INSERT INTO productivity_transactions (user_id,source_type,source_id,ticket_id,rule_id,rule_version,quantity,unit,points_earned,is_within_sla,is_void,period_date,calculated_at) VALUES (?, 'MANUAL', ?, NULL, ?, 1, 1, 'X', ?, 1, 0, ${dateExpr}, ${dateExpr})`)
-        .run(fx.ids.st, _srcId, rule.id, pts);
+      await db.run(
+        `INSERT INTO productivity_transactions (user_id,source_type,source_id,ticket_id,rule_id,rule_version,quantity,unit,points_earned,is_within_sla,is_void,period_date,calculated_at) VALUES (?, 'MANUAL', ?, NULL, ?, 1, 1, 'X', ?, 1, 0, ?, ?)`,
+        [fx.ids.st, _srcId, rule.id, pts, dateStr, `${dateStr} 10:00:00`]
+      );
     };
-    ins('CYCLE_COUNT', 1000, "date('now','+7 hours')");          // today WIB
-    ins('MARK_OUT', 2000, "date('now','+7 hours','-1 day')");     // yesterday
+    await ins('CYCLE_COUNT', 1000, wibToday);   // today WIB
+    await ins('MARK_OUT', 2000, wibYesterday);  // yesterday
     const rows = await prodService.productivityByTaskType('today');
     const cc = rows.find((r) => r.task_type === 'Cycle Count');
     const mo = rows.find((r) => r.task_type === 'Mark Out');
@@ -81,15 +87,22 @@ describe('Productivity by Task Type', () => {
   });
 
   it('4. period=month filters by WIB year-month', async () => {
-    const dbh = db;
-    const ins = (taskCode, pts, dateExpr) => {
-      const rule = dbh.prepare('SELECT id FROM productivity_rules WHERE task_type_id = ? LIMIT 1').get(fx.ids.tt[taskCode].id);
+    const db = getDb();
+    const wibNow = new Date(Date.now() + 7 * 3600 * 1000);
+    const wibThisMonth = `${wibNow.getUTCFullYear()}-${String(wibNow.getUTCMonth() + 1).padStart(2, '0')}`;
+    const lastMonth = new Date(Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth() - 1, 1));
+    const wibLastMonth = `${lastMonth.getUTCFullYear()}-${String(lastMonth.getUTCMonth() + 1).padStart(2, '0')}`;
+    const ins = async (taskCode, pts, monthPrefix) => {
+      const rule = await db.get('SELECT id FROM productivity_rules WHERE task_type_id = ? LIMIT 1', [fx.ids.tt[taskCode].id]);
       _srcId += 1;
-      dbh.prepare(`INSERT INTO productivity_transactions (user_id,source_type,source_id,ticket_id,rule_id,rule_version,quantity,unit,points_earned,is_within_sla,is_void,period_date,calculated_at) VALUES (?, 'MANUAL', ?, NULL, ?, 1, 1, 'X', ?, 1, 0, ${dateExpr}, ${dateExpr})`)
-        .run(fx.ids.st, _srcId, rule.id, pts);
+      const day = `${monthPrefix}-15`;
+      await db.run(
+        `INSERT INTO productivity_transactions (user_id,source_type,source_id,ticket_id,rule_id,rule_version,quantity,unit,points_earned,is_within_sla,is_void,period_date,calculated_at) VALUES (?, 'MANUAL', ?, NULL, ?, 1, 1, 'X', ?, 1, 0, ?, ?)`,
+        [fx.ids.st, _srcId, rule.id, pts, day, `${day} 10:00:00`]
+      );
     };
-    ins('CYCLE_COUNT', 1000, "date('now','+7 hours')");            // this month WIB
-    ins('MARK_OUT', 2000, "date('now','+7 hours','-1 month')");   // last month
+    await ins('CYCLE_COUNT', 1000, wibThisMonth);  // this month WIB
+    await ins('MARK_OUT', 2000, wibLastMonth);     // last month
     const rows = await prodService.productivityByTaskType('month');
     const mo = rows.find((r) => r.task_type === 'Mark Out');
     expect(mo).toBeUndefined();
@@ -98,9 +111,9 @@ describe('Productivity by Task Type', () => {
   });
 
   it('5. voided transactions are excluded', async () => {
-    insertTxn(fx.ids.st, 'CYCLE_COUNT', 5000, '2026-08-09');
-    const dbh = db;
-    dbh.prepare("UPDATE productivity_transactions SET is_void = 1 WHERE points_earned = 5000").run();
+    await insertTxn(fx.ids.st, 'CYCLE_COUNT', 5000, '2026-08-09');
+    const db = getDb();
+    await db.run("UPDATE productivity_transactions SET is_void = 1 WHERE points_earned = 5000", []);
     const rows = await prodService.productivityByTaskType(null);
     const cc = rows.find((r) => r.task_type === 'Cycle Count');
     expect(cc).toBeUndefined();

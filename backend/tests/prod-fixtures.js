@@ -3,8 +3,11 @@
  * roles/permissions, users, master_task_types (with productivity metadata),
  * and a default productivity rule per task type.
  * Mirrors seed.js but trimmed for unit speed.
+ *
+ * 005G part 2 (PG): driver-aware via getDb() adapter. SQLite-only syntax
+ * (INSERT OR IGNORE, db.prepare) replaced with adapter calls + unique-aware
+ * insert helper so the SAME fixtures work against PostgreSQL.
  */
-import db from '../src/db.js';
 import { getDb, nowIso } from '../src/config/database.js';
 
 const PERMS = [
@@ -59,51 +62,117 @@ const TT = [
   ['Lainnya','OTHER','OTHER',null,0,0,100,0,0]
 ];
 
-export function seedProductivityDb() {
-  db; // side-effect import initializes schema
-  const dbh = db;
-  dbh.pragma('foreign_keys = ON');
-  dbh.exec('DELETE FROM import_errors; DELETE FROM import_jobs; DELETE FROM audit_logs; DELETE FROM productivity_transactions; DELETE FROM productivity_rules; DELETE FROM kpi_results; DELETE FROM kpi_rules; DELETE FROM tickets; DELETE FROM ticket_images; DELETE FROM ticket_comments; DELETE FROM ticket_history; DELETE FROM users; DELETE FROM role_permissions; DELETE FROM roles; DELETE FROM permissions; DELETE FROM master_task_types; DELETE FROM master_priorities; DELETE FROM master_status; DELETE FROM master_report_types; DELETE FROM master_departments; DELETE FROM sla_config; DELETE FROM items; DELETE FROM bins; DELETE FROM racks; DELETE FROM zones; DELETE FROM areas; DELETE FROM warehouses;');
+/** Insert ignoring unique-violation (works on sqlite + pg). */
+async function insertIgnore(sql, params) {
+  try {
+    await getDb().run(sql, params);
+  } catch (e) {
+    if (e && (e.code === 'SQLITE_CONSTRAINT_UNIQUE' || e.code === '23505' || /unique/i.test(String(e.message || '')))) {
+      return; // already seeded
+    }
+    throw e;
+  }
+}
+
+export async function seedProductivityDb() {
+  const db = getDb();
+
+  // Reset in FK-safe order (children before parents)
+  await db.run('DELETE FROM import_errors');
+  await db.run('DELETE FROM import_jobs');
+  await db.run('DELETE FROM audit_logs');
+  await db.run('DELETE FROM productivity_transactions');
+  await db.run('DELETE FROM productivity_rules');
+  await db.run('DELETE FROM kpi_results');
+  await db.run('DELETE FROM kpi_rules');
+  await db.run('DELETE FROM tickets');
+  await db.run('DELETE FROM ticket_images');
+  await db.run('DELETE FROM ticket_comments');
+  await db.run('DELETE FROM ticket_history');
+  await db.run('DELETE FROM users');
+  await db.run('DELETE FROM role_permissions');
+  await db.run('DELETE FROM roles');
+  await db.run('DELETE FROM permissions');
+  await db.run('DELETE FROM master_task_types');
+  await db.run('DELETE FROM master_priorities');
+  await db.run('DELETE FROM master_status');
+  await db.run('DELETE FROM master_report_types');
+  await db.run('DELETE FROM master_departments');
+  await db.run('DELETE FROM sla_config');
+  await db.run('DELETE FROM items');
+  await db.run('DELETE FROM bins');
+  await db.run('DELETE FROM racks');
+  await db.run('DELETE FROM zones');
+  await db.run('DELETE FROM areas');
+  await db.run('DELETE FROM warehouses');
+
+  // Postgres: DELETE does NOT reset SERIAL sequences (SQLite AUTOINCREMENT does).
+  // Reset every sequence so auto-generated ids start from 1 again, matching
+  // SQLite behaviour and keeping fixtures deterministic across test files.
+  if (db.driver === 'pg') {
+    const seqTables = [
+      'areas', 'audit_logs', 'bins', 'import_errors', 'import_jobs', 'items',
+      'kpi_results', 'kpi_rules', 'master_departments', 'master_priorities',
+      'master_report_types', 'master_status', 'master_task_types',
+      'permissions', 'productivity_rules', 'productivity_transactions',
+      'racks', 'roles', 'sla_config', 'ticket_comments',
+      'ticket_history', 'ticket_images', 'tickets', 'users', 'warehouses', 'zones',
+    ];
+    for (const t of seqTables) {
+      await db.run(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), 1, false) WHERE EXISTS (SELECT 1 FROM information_schema.sequences WHERE sequence_name = pg_get_serial_sequence('${t}', 'id'))`);
+    }
+  }
 
   // master data needed by ticket.service
-  dbh.exec(`INSERT INTO master_priorities (id,name) VALUES (1,'Low'),(2,'Medium'),(3,'High'),(4,'Critical')`);
-  dbh.exec(`INSERT INTO master_status (id,name,order_seq) VALUES (1,'Open',1),(2,'Claimed',2),(3,'In Progress',3),(4,'Done',4)`);
-  dbh.exec(`INSERT INTO warehouses (id,name) VALUES (1,'Gudang Pusat')`);
-  dbh.exec(`INSERT INTO areas (id,name,warehouse_id) VALUES (1,'Area A',1)`);
+  await db.run(`INSERT INTO master_priorities (id,name) VALUES (1,'Low'),(2,'Medium'),(3,'High'),(4,'Critical')`);
+  await db.run(`INSERT INTO master_status (id,name,order_seq) VALUES (1,'Open',1),(2,'Claimed',2),(3,'In Progress',3),(4,'Done',4)`);
+  await db.run(`INSERT INTO warehouses (id,name) VALUES (1,'Gudang Pusat')`);
+  await db.run(`INSERT INTO areas (id,name,warehouse_id) VALUES (1,'Area A',1)`);
 
-  const insP = dbh.prepare('INSERT OR IGNORE INTO permissions (code, label) VALUES (?, ?)');
-  PERMS.forEach((p) => insP.run(p, p));
+  for (const p of PERMS) await insertIgnore('INSERT INTO permissions (code, label) VALUES (?, ?)', [p, p]);
+
   const roleIds = {};
   for (const r of ROLES) {
-    dbh.prepare('INSERT OR IGNORE INTO roles (name,label) VALUES (?,?)').run(r.name, r.label);
-    const rid = dbh.prepare('SELECT id FROM roles WHERE name=?').get(r.name).id;
+    await insertIgnore('INSERT INTO roles (name,label) VALUES (?,?)', [r.name, r.label]);
+    const rid = (await db.get('SELECT id FROM roles WHERE name=?', [r.name])).id;
     roleIds[r.name] = rid;
-    const link = dbh.prepare('INSERT OR IGNORE INTO role_permissions (role_id,permission_id) SELECT ?, id FROM permissions WHERE code=?');
-    r.perms.forEach((p) => link.run(rid, p));
+    for (const p of r.perms) {
+      await insertIgnore('INSERT INTO role_permissions (role_id,permission_id) SELECT ?, id FROM permissions WHERE code=?', [rid, p]);
+    }
   }
-  const insU = dbh.prepare('INSERT INTO users (email,username,password_hash,full_name,role_id) VALUES (?,?,?,?,?)');
+
   const mkHash = '$2a$10$testhash';
-  const WH = insU.run('wh@wipms.com','wh','x','WH',roleIds.warehouse_user).lastInsertRowid;
-  const ST = insU.run('st@wipms.com','st','x','ST',roleIds.inventory_staff).lastInsertRowid;
-  const ST2 = insU.run('st2@wipms.com','st2','x','ST2',roleIds.inventory_staff).lastInsertRowid;
-  const SU = insU.run('su@wipms.com','su','x','SU',roleIds.super_user).lastInsertRowid;
-  const BM = insU.run('bm@wipms.com','bm','x','BM',roleIds.bin_only).lastInsertRowid;
+  const insU = async (email, username, name, roleId) =>
+    db.insert('INSERT INTO users (email,username,password_hash,full_name,role_id) VALUES (?,?,?,?,?)',
+      [email, username, mkHash, name, roleId]);
+  const WH = await insU('wh@wipms.com','wh','WH',roleIds.warehouse_user);
+  const ST = await insU('st@wipms.com','st','ST',roleIds.inventory_staff);
+  const ST2 = await insU('st2@wipms.com','st2','ST2',roleIds.inventory_staff);
+  const SU = await insU('su@wipms.com','su','SU',roleIds.super_user);
+  const BM = await insU('bm@wipms.com','bm','BM',roleIds.bin_only);
 
-  const insTt = dbh.prepare('INSERT INTO master_task_types (name,code,category,default_unit,requires_quantity,allows_custom_name,display_order) VALUES (?,?,?,?,?,0,?)');
   const ttIds = {};
-  TT.forEach((t, i) => {
-    const id = insTt.run(t[0], t[1], t[2], t[3], t[4], i + 1).lastInsertRowid;
+  for (const [i, t] of TT.entries()) {
+    const id = await db.insert(
+      'INSERT INTO master_task_types (name,code,category,default_unit,requires_quantity,allows_custom_name,display_order) VALUES (?,?,?,?,?,0,?)',
+      [t[0], t[1], t[2], t[3], t[4], i + 1]
+    );
     ttIds[t[1]] = { id: Number(id), meta: t };
-  });
+  }
 
-  const insRule = dbh.prepare('INSERT INTO productivity_rules (name,task_type_id,unit,points_per_unit,base_points,priority_multiplier,sla_bonus_percent,sla_penalty_percent,effective_from,version,is_active,created_by) VALUES (?,?,?,?,?,?,?,?,?,1,1,?)');
-  const prio = JSON.stringify({ LOW:100, MEDIUM:100, HIGH:150, CRITICAL:200 });
+  const prio = JSON.stringify({ LOW: 100, MEDIUM: 100, HIGH: 150, CRITICAL: 200 });
   const now = nowIso();
   for (const t of TT) {
     const tid = ttIds[t[1]].id;
-    insRule.run(`${t[0]} default`, tid, t[3], t[5], t[6], prio, t[7], t[8], now, SU);
+    await db.run(
+      'INSERT INTO productivity_rules (name,task_type_id,unit,points_per_unit,base_points,priority_multiplier,sla_bonus_percent,sla_penalty_percent,effective_from,version,is_active,created_by) VALUES (?,?,?,?,?,?,?,?,?,1,1,?)',
+      [`${t[0]} default`, tid, t[3], t[5], t[6], prio, t[7], t[8], now, SU]
+    );
   }
-  insRule.run('Global base', null, 'TICKET', 0, 100, prio, 0, 0, now, SU);
+  await db.run(
+    'INSERT INTO productivity_rules (name,task_type_id,unit,points_per_unit,base_points,priority_multiplier,sla_bonus_percent,sla_penalty_percent,effective_from,version,is_active,created_by) VALUES (?,?,?,?,?,?,?,?,?,1,1,?)',
+    ['Global base', null, 'TICKET', 0, 100, prio, 0, 0, now, SU]
+  );
 
   return { db, ids: { wh: Number(WH), st: Number(ST), st2: Number(ST2), su: Number(SU), bm: Number(BM), tt: ttIds } };
 }
