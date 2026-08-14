@@ -18,14 +18,12 @@ const selectClass =
 
 function CreateTicket({ onDone }: { onDone: () => void }) {
   const { t } = useI18n();
-  const { user } = useAuth();
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [areas, setAreas] = useState<any[]>([]);
   const [taskTypes, setTaskTypes] = useState<any[]>([]);
   const [priorities, setPriorities] = useState<any[]>([]);
-  const [userOptions, setUserOptions] = useState<any[]>([]);
   const [form, setForm] = useState({
-    reporter_id: '',
+    reporter_name: '',
     warehouse_id: '',
     area_id: '',
     task_type_id: '',
@@ -43,16 +41,12 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
       api.listWarehouses().catch(() => []),
       api.listTaskTypes().catch(() => []),
       api.listPriorities().catch(() => []),
-      api.listUserOptions().catch(() => []),
-    ]).then(([w, tt, p, uo]) => {
+    ]).then(([w, tt, p]) => {
       setWarehouses(Array.isArray(w) ? w : []);
       setTaskTypes(Array.isArray(tt) ? tt : []);
       setPriorities(Array.isArray(p) ? p : []);
-      setUserOptions(Array.isArray(uo) ? uo : []);
-      // default reporter = current user
-      setForm((f) => ({ ...f, reporter_id: String(user?.id ?? '') }));
     });
-  }, [user?.id]);
+  }, []);
 
   useEffect(() => {
     if (form.warehouse_id) {
@@ -79,10 +73,8 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
         quantity: form.quantity ? Number(form.quantity) : undefined,
         unit: form.unit || undefined,
       };
-      // only send reporter override when it differs from the current user
-      if (form.reporter_id && Number(form.reporter_id) !== user?.id) {
-        body.reporter_id = Number(form.reporter_id);
-      }
+      // free-text reporter (optional — pelapor diisi manual)
+      if (form.reporter_name.trim()) body.reporter_name = form.reporter_name.trim();
       const res = await api.createTicket(body);
       const id = res?.data?.id ?? res?.id;
       if (id && files.length) {
@@ -110,17 +102,14 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="ct-reporter" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.reporter')}</label>
-            <select
+            <Input
               id="ct-reporter"
-              className={selectClass + ' w-full'}
-              value={form.reporter_id}
-              onChange={(e) => set('reporter_id', e.target.value)}
-            >
-              {(userOptions || []).map((u: any) => (
-                <option key={u.id} value={u.id}>{u.full_name || u.email}</option>
-              ))}
-            </select>
-            <p className="mt-1 text-[11px] text-muted-foreground">Pilih pelapor (default: Anda)</p>
+              value={form.reporter_name}
+              onChange={(e) => set('reporter_name', e.target.value)}
+              placeholder="Nama pelapor"
+              maxLength={120}
+            />
+            <p className="mt-1 text-[11px] text-muted-foreground">Diisi oleh pelapor (opsional)</p>
           </div>
           <div>
             <label htmlFor="ct-warehouse" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.warehouse')}</label>

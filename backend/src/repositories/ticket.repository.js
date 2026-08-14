@@ -16,7 +16,7 @@ const BASE_SELECT = `
          mp.name  AS priority_name,
          s.name   AS status_name,
          u.full_name AS pic_name,
-         rep.full_name AS reporter_name,
+         rep.full_name AS reporter_user_name,
          w.name   AS warehouse_name
     FROM tickets t
     LEFT JOIN master_task_types mt ON mt.id = t.task_type_id
@@ -66,14 +66,15 @@ export async function insert(data) {
   const ts = nowIso();
   const id = await db.insert(
     `INSERT INTO tickets
-       (ticket_no, description, reporter_id, warehouse_id, area_id,
+       (ticket_no, description, reporter_id, reporter_name, warehouse_id, area_id,
         task_type_id, priority_id, status_id, sla_minutes, quantity, unit,
         created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       data.ticket_no,
       data.description,
       data.reporter_id,
+      data.reporter_name ?? null,
       data.warehouse_id,
       data.area_id ?? null,
       data.task_type_id,

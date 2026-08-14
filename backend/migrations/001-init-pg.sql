@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   id BIGSERIAL PRIMARY KEY,
   ticket_no TEXT UNIQUE NOT NULL,
   reporter_id BIGINT,
+  reporter_name TEXT,
   department_id BIGINT,
   warehouse_id BIGINT,
   area_id BIGINT,

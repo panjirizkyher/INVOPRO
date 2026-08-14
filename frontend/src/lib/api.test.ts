@@ -58,8 +58,9 @@ describe('api client', () => {
   });
 
   it('me returns user with permissions[]', async () => {
-    fetchMock.mockResolvedValue(mockJson(200, { success: true, data: { id: 1, email: 'a@b.c', role: 'admin', permissions: ['ticket:view_all', 'template:view'] } }));
+    fetchMock.mockResolvedValue(mockJson(200, { success: true, data: { user: { id: 1, email: 'a@b.c', role: 'admin' }, permissions: ['ticket:view_all', 'template:view'] } }));
     const u = await api.me();
+    expect(u.user.email).toBe('a@b.c');
     expect(u.permissions).toContain('ticket:view_all');
     expect(fetchMock.mock.calls[0][0]).toContain('/auth/me');
   });

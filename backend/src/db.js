@@ -208,6 +208,7 @@ function addColumnIfMissing(table, col, ddl) {
 addColumnIfMissing('tickets', 'quantity', `ALTER TABLE tickets ADD COLUMN quantity REAL`);
 addColumnIfMissing('tickets', 'unit', `ALTER TABLE tickets ADD COLUMN unit TEXT`);
 addColumnIfMissing('tickets', 'is_overdue', `ALTER TABLE tickets ADD COLUMN is_overdue INTEGER DEFAULT 0`);
+addColumnIfMissing('tickets', 'reporter_name', `ALTER TABLE tickets ADD COLUMN reporter_name TEXT`);
 
 // ---- TASK 002: evolve master_task_types with productivity metadata ----
 addColumnIfMissing('master_task_types', 'code', `ALTER TABLE master_task_types ADD COLUMN code TEXT`);

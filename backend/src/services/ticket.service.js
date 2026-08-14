@@ -130,6 +130,7 @@ export async function createTicket(user, payload, ip = null) {
     ticket_no: formatTicketNumber(now, seq),
     description: payload.description,
     reporter_id: reporterId,
+    reporter_name: payload.reporter_name?.trim() ? String(payload.reporter_name).trim().slice(0, 120) : null,
     warehouse_id: payload.warehouse_id,
     area_id: payload.area_id ?? null,
     task_type_id: payload.task_type_id,

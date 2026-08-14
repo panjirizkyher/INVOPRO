@@ -82,12 +82,18 @@ export interface AuthUser {
   permissions?: string[];
 }
 
+/** /auth/me response shape: { user, permissions } */
+export interface MeResponse {
+  user: AuthUser;
+  permissions: string[];
+}
+
 export const api = {
   // ---- Auth (replaces supabase.auth) ----
   login: (email: string, password: string) =>
     request<LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request<{ success: boolean }>('/auth/logout', { method: 'POST' }),
-  me: () => request<AuthUser>('/auth/me'),
+  me: () => request<MeResponse>('/auth/me'),
 
   // ---- Tickets ----
   listTickets: (params: Record<string, string | number> = {}) => {

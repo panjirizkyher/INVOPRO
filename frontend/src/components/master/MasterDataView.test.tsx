@@ -53,7 +53,7 @@ describe('MasterDataView', () => {
     api.default.listMaster.mockResolvedValue([]);
     renderView();
     await waitFor(() => expect(api.default.listMaster).toHaveBeenCalledWith('warehouse', expect.anything()));
-    const sel = screen.getByRole('combobox');
+    const sel = screen.getByRole('combobox') as HTMLSelectElement;
     sel.value = 'area';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     await waitFor(() => expect(api.default.listMaster).toHaveBeenCalledWith('area', expect.anything()));
