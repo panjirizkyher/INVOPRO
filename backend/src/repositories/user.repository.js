@@ -63,6 +63,16 @@ export async function countUsers() {
   return (await getDb().get('SELECT COUNT(*) AS c FROM users')).c;
 }
 
+export async function listUserOptions() {
+  return getDb().all(
+    `SELECT u.id, u.email, u.full_name, u.employee_id, r.name AS role_name
+       FROM users u
+       LEFT JOIN roles r ON r.id = u.role_id
+      WHERE u.is_active = 1
+      ORDER BY u.full_name COLLATE NOCASE, u.id`,
+  );
+}
+
 export default {
   findByEmail,
   findById,
@@ -70,4 +80,5 @@ export default {
   listPermissionCodes,
   listUsers,
   countUsers,
+  listUserOptions,
 };

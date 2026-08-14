@@ -23,7 +23,9 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
   const [areas, setAreas] = useState<any[]>([]);
   const [taskTypes, setTaskTypes] = useState<any[]>([]);
   const [priorities, setPriorities] = useState<any[]>([]);
+  const [userOptions, setUserOptions] = useState<any[]>([]);
   const [form, setForm] = useState({
+    reporter_id: '',
     warehouse_id: '',
     area_id: '',
     task_type_id: '',
@@ -41,12 +43,16 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
       api.listWarehouses().catch(() => []),
       api.listTaskTypes().catch(() => []),
       api.listPriorities().catch(() => []),
-    ]).then(([w, tt, p]) => {
+      api.listUserOptions().catch(() => []),
+    ]).then(([w, tt, p, uo]) => {
       setWarehouses(Array.isArray(w) ? w : []);
       setTaskTypes(Array.isArray(tt) ? tt : []);
       setPriorities(Array.isArray(p) ? p : []);
+      setUserOptions(Array.isArray(uo) ? uo : []);
+      // default reporter = current user
+      setForm((f) => ({ ...f, reporter_id: String(user?.id ?? '') }));
     });
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     if (form.warehouse_id) {
@@ -73,6 +79,10 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
         quantity: form.quantity ? Number(form.quantity) : undefined,
         unit: form.unit || undefined,
       };
+      // only send reporter override when it differs from the current user
+      if (form.reporter_id && Number(form.reporter_id) !== user?.id) {
+        body.reporter_id = Number(form.reporter_id);
+      }
       const res = await api.createTicket(body);
       const id = res?.data?.id ?? res?.id;
       if (id && files.length) {
@@ -99,8 +109,18 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
       <div className="panel space-y-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.reporter')}</label>
-            <Input value={user?.full_name || user?.email || ''} disabled />
+            <label htmlFor="ct-reporter" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.reporter')}</label>
+            <select
+              id="ct-reporter"
+              className={selectClass + ' w-full'}
+              value={form.reporter_id}
+              onChange={(e) => set('reporter_id', e.target.value)}
+            >
+              {(userOptions || []).map((u: any) => (
+                <option key={u.id} value={u.id}>{u.full_name || u.email}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-muted-foreground">Pilih pelapor (default: Anda)</p>
           </div>
           <div>
             <label htmlFor="ct-warehouse" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.warehouse')}</label>
@@ -111,8 +131,8 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
           </div>
           <div>
             <label htmlFor="ct-area" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.area')}</label>
-            <select id="ct-area" className={selectClass + ' w-full'} value={form.area_id} onChange={(e) => set('area_id', e.target.value)} disabled={!form.warehouse_id}>
-              <option value="">—</option>
+            <select id="ct-area" className={selectClass + ' w-full'} value={form.area_id} onChange={(e) => set('area_id', e.target.value)}>
+              <option value="">{form.warehouse_id ? '—' : 'Pilih warehouse terlebih dahulu'}</option>
               {(areas || []).map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
             </select>
           </div>

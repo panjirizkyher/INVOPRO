@@ -1,12 +1,18 @@
 import { ok, created, asyncHandler } from '../utils/response.js';
 import { ValidationError } from '../utils/errors.js';
 import { getDb } from '../db/adapter.js';
+import userRepo from '../repositories/user.repository.js';
 import bcrypt from 'bcryptjs';
 
 const db = getDb();
 
 export const listRoles = asyncHandler(async (req, res) => {
   const rows = await db.all('SELECT id, name, label FROM roles ORDER BY id');
+  ok(res, rows);
+});
+
+export const listOptions = asyncHandler(async (req, res) => {
+  const rows = await userRepo.listUserOptions();
   ok(res, rows);
 });
 
@@ -59,4 +65,4 @@ export const setRole = asyncHandler(async (req, res) => {
   ok(res, await db.get('SELECT id, role_id FROM users WHERE id=?', [req.params.id]));
 });
 
-export default { list, getOne, create, update, setRole, listRoles };
+export default { list, getOne, create, update, setRole, listRoles, listOptions };

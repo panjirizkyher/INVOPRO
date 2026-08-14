@@ -62,8 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .me()
       .then((u) => {
         if (!alive) return;
-        setUser(u);
-        setPermissions(u.permissions || []);
+        const me = u?.user ?? u;
+        setUser(me);
+        setPermissions(u?.permissions || me?.permissions || []);
       })
       .catch(() => {
         if (!alive) return;

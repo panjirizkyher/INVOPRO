@@ -421,4 +421,31 @@ describe('E security', () => {
     const { done } = await fullFlow('CYCLE_COUNT', 100);
     expect(done.productivity.pointsEarned).toBe(10000);
   });
+  it('reporter override: leader can create ticket on behalf of staff', async () => {
+    const leader = { id: fx.ids.su, role_name: 'leader', role_id: 1, _perms: new Set(['ticket:create']) };
+    const t = await ticketService.createTicket(leader, {
+      description: 'for staff', task_type_id: fx.ids.tt.ADD_BIN.id, priority_id: 2,
+      warehouse_id: 1, quantity: 1, reporter_id: fx.ids.st,
+    }, '1.2.3.4');
+    const row = await db.get('SELECT reporter_id FROM tickets WHERE id=?', [t.id]);
+    expect(row.reporter_id).toBe(fx.ids.st);
+  });
+  it('reporter override: warehouse user CANNOT create on behalf of others', async () => {
+    const wh = { id: fx.ids.wh, role_name: 'warehouse_user', role_id: 1, _perms: new Set(['ticket:create']) };
+    await expect(
+      ticketService.createTicket(wh, {
+        description: 'hack', task_type_id: fx.ids.tt.ADD_BIN.id, priority_id: 2,
+        warehouse_id: 1, quantity: 1, reporter_id: fx.ids.st,
+      }, '1.2.3.4'),
+    ).rejects.toThrow(AuthorizationError);
+  });
+  it('reporter override: unknown reporter_id rejected', async () => {
+    const leader = { id: fx.ids.su, role_name: 'leader', role_id: 1, _perms: new Set(['ticket:create']) };
+    await expect(
+      ticketService.createTicket(leader, {
+        description: 'bad', task_type_id: fx.ids.tt.ADD_BIN.id, priority_id: 2,
+        warehouse_id: 1, quantity: 1, reporter_id: 99999,
+      }, '1.2.3.4'),
+    ).rejects.toThrow(ValidationError);
+  });
 });

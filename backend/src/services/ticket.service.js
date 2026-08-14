@@ -12,6 +12,7 @@ import masterRepo from '../repositories/masterdata.repository.js';
 import auditRepo from '../repositories/audit.repository.js';
 import prodRepo from '../repositories/productivity.repository.js';
 import prodService from '../services/productivity.service.js';
+import userRepo from '../repositories/user.repository.js';
 import { transaction } from '../config/database.js';
 import { getPermissions } from '../middleware/rbac.middleware.js';
 import {
@@ -108,6 +109,19 @@ export async function createTicket(user, payload, ip = null) {
   }
   const unit = payload.unit || (ttMeta ? ttMeta.default_unit : null);
 
+  // Reporter: default = current user. Leaders/supervisors/admins may create
+  // tickets on behalf of a team member (reporter_id override, role-guarded).
+  let reporterId = user.id;
+  if (payload.reporter_id !== undefined && payload.reporter_id !== null && Number(payload.reporter_id) !== user.id) {
+    const OVERRIDE_ROLES = new Set(['leader', 'supervisor', 'admin', 'super_user']);
+    if (!OVERRIDE_ROLES.has(user.role_name)) {
+      throw new AuthorizationError('Anda tidak dapat membuat ticket atas nama pengguna lain.');
+    }
+    const target = await userRepo.findById(Number(payload.reporter_id));
+    if (!target) throw new ValidationError('Pelapor tidak ditemukan.', { reporter_id: 'tidak ditemukan' });
+    reporterId = target.id;
+  }
+
   const now = new Date();
   const datePrefix = now.toISOString().slice(0, 10);
   const seq = (await ticketRepo.countToday(datePrefix)) + 1;
@@ -115,7 +129,7 @@ export async function createTicket(user, payload, ip = null) {
   const ticket = await ticketRepo.insert({
     ticket_no: formatTicketNumber(now, seq),
     description: payload.description,
-    reporter_id: user.id,
+    reporter_id: reporterId,
     warehouse_id: payload.warehouse_id,
     area_id: payload.area_id ?? null,
     task_type_id: payload.task_type_id,

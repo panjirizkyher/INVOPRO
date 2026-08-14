@@ -189,6 +189,7 @@ export const api = {
   setUserRole: (id: number | string, roleId: number) =>
     request<any>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role_id: roleId }) }),
   listRoles: () => request<any[]>('/users/roles'),
+  listUserOptions: () => request<any[]>('/users/options'),
 
   // ---- P-3 Report Center ----
   reportSummary: (params: Record<string, string | number> = {}) => {
