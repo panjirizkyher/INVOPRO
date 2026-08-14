@@ -86,7 +86,7 @@ export const config = {
     windowMs: num('RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
     max: num('RATE_LIMIT_MAX', 200),
     authWindowMs: num('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
-    authMax: num('AUTH_RATE_LIMIT_MAX', 10),
+    authMax: num('AUTH_RATE_LIMIT_MAX', 500), // 500/15m — proteksi brute-force dasar, tak mengganggu staff di belakang 1 IP kantor
   },
 
   upload: {
