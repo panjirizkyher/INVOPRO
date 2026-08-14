@@ -44,6 +44,7 @@ export default function MasterDataView() {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
+    if (resource === '__config') { setRows([]); setLoading(false); return; }
     setLoading(true);
     setError(null);
     try {

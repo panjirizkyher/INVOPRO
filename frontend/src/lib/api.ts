@@ -217,7 +217,11 @@ export const api = {
 
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    // backend expects snake_case per_page (was camelCase perPage -> silently
+    // defaulted to 20 rows, losing data past the first page)
+    const { perPage, ...rest } = params;
+    const q = { ...rest, ...(perPage !== undefined ? { per_page: perPage } : {}) };
+    const qs = new URLSearchParams(q as Record<string, string>).toString();
     return request<{ data: any[]; total: number }>(`/master-data/${resource}${qs ? `?${qs}` : ''}`);
   },
   createMaster: (resource: string, body: Record<string, unknown>) =>
