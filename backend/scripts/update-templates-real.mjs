@@ -123,6 +123,8 @@ await setTemplate('CYCLE_COUNT', {
     // Loss/Gain Amount = metrik report (disimpan di metadata, bukan quantity
     // productivity — kalau dipakai quantity, poin jadi absurd: rupiah x ppu).
     quantity_mode: 'row_count',
+    // KPI PER FOUNDER: user dibuat otomatis dari nama founder di kolom Founder
+    auto_create_users: true,
   }),
 });
 await setMappings('CYCLE_COUNT', [
@@ -137,8 +139,10 @@ await setMappings('CYCLE_COUNT', [
   { excel_column: 'Article name', wipms_field: 'article_name', required: 0 },
   { excel_column: 'Actual cfm. Qty.', wipms_field: 'qty_confirmed', transform: 'number', required: 0 },
   { excel_column: 'Actual Loss/Gain Amount', wipms_field: 'quantity', transform: 'number', required: 0 },
-  // G3: no Founder column in the real file — performer = current logged-in user
-  { excel_column: 'ID', wipms_field: 'employee', transform: 'actor', required: 0 },
+  // Kolom Founder (kolom 54 di file asli) = user yang mengerjakan cycle count.
+  // KPI dihitung PER FOUNDER (contoh: FARHAN ZUHAENI = 32). User auto-create
+  // dari nama founder bila belum terdaftar (config auto_create_users).
+  { excel_column: 'Founder', wipms_field: 'employee', required: 1 },
 ]);
 await setValidations('CYCLE_COUNT', [
   { rule_type: 'REQUIRED', params_json: { field: 'source_id' }, severity: 'ERROR' },

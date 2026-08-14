@@ -19,6 +19,7 @@
 
 import ExcelJS from 'exceljs';
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { getDb } from '../db/adapter.js';
 import ticketService from './ticket.service.js';
 import { insertAudit } from '../repositories/audit.repository.js';
@@ -28,6 +29,10 @@ const db = getDb();
 /** G6: content hash — same bytes = same id, even if the file is renamed. */
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+async function hashPassword(pw) {
+  return bcrypt.hash(pw, 10);
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +207,28 @@ async function resolveEmployee(ref) {
   u = await db.get('SELECT id FROM users WHERE full_name LIKE ?', [s]);
   if (u) return u.id;
   return null;
+}
+
+/**
+ * Create a user from an excel founder/employee name (PRD §16 auto_create_users).
+ * The name comes from real source data (not invented), role = inventory_staff.
+ * Email is a deterministic local address; employee_id = the name for re-resolution.
+ */
+async function createUserFromEmployee(name, cfg) {
+  const fullName = String(name).trim().slice(0, 120);
+  if (!fullName) return null;
+  const slug = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 40);
+  const email = `${slug}@invopro.local`;
+  const roleRow = await db.get("SELECT id FROM roles WHERE name='inventory_staff' OR name='warehouse_user' ORDER BY id LIMIT 1");
+  const roleId = roleRow ? roleRow.id : null;
+  // deterministic password: not meant for login, user must be registered properly later
+  const passHash = await hashPassword(cfg.auto_user_password || 'ChangeMe123!');
+  const id = await db.insert(
+    `INSERT INTO users (full_name, email, password_hash, employee_id, role_id, is_active, created_at)
+     VALUES (?,?,?,?,?,1,datetime('now'))`,
+    [fullName, email, passHash, fullName, roleId],
+  );
+  return id;
 }
 
 async function resolveTaskType(code) {
@@ -408,10 +435,13 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
     );
     if (dup) { skipped.push({ row: r, reason: 'duplicate' }); continue; }
 
-    // EMPLOYEE RESOLUTION
-    const userId = await resolveEmployee(norm.employee);
+    // EMPLOYEE RESOLUTION (PRD §16: auto_create_users creates from real name)
+    let userId = await resolveEmployee(norm.employee);
+    if (!userId && cfg.auto_create_users && norm.employee) {
+      userId = await createUserFromEmployee(norm.employee, cfg);
+    }
     if (!userId && tpl.source_shape !== 'AGGREGATED') {
-      errors.push({ row: r, errors: [`Employee "${norm.employee}" tidak ditemukan`] });
+      errors.push({ row: r, errors: ['Employee "' + norm.employee + '" tidak ditemukan'] });
       continue;
     }
 
