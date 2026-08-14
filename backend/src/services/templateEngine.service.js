@@ -20,7 +20,7 @@
 import ExcelJS from 'exceljs';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { getDb } from '../db/adapter.js';
+import { getDb, nowIso } from '../db/adapter.js';
 import ticketService from './ticket.service.js';
 import { insertAudit } from '../repositories/audit.repository.js';
 
@@ -225,8 +225,8 @@ async function createUserFromEmployee(name, cfg) {
   const passHash = await hashPassword(cfg.auto_user_password || 'ChangeMe123!');
   const id = await db.insert(
     `INSERT INTO users (full_name, email, password_hash, employee_id, role_id, is_active, created_at)
-     VALUES (?,?,?,?,?,1,datetime('now'))`,
-    [fullName, email, passHash, fullName, roleId],
+     VALUES (?,?,?,?,?,1,?)`,
+    [fullName, email, passHash, fullName, roleId, nowIso()],
   );
   return id;
 }
@@ -306,8 +306,8 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
   // PRD §6: create import batch record (traceability KPI -> batch -> file).
   const jobId = await db.insert(
     `INSERT INTO import_jobs (import_type, filename, uploaded_by, status, total_rows, template_id, storage_policy, file_hash, created_at)
-     VALUES ('TEMPLATE', ?, ?, 'PROCESSING', 0, ?, ?, ?, datetime('now'))`,
-    [fileName, actorId || null, tpl.id, cfg.storage_policy || 'APPEND', fileHash],
+     VALUES ('TEMPLATE', ?, ?, 'PROCESSING', 0, ?, ?, ?, ?)`,
+    [fileName, actorId || null, tpl.id, cfg.storage_policy || 'APPEND', fileHash, nowIso()],
   );
 
   const wb = new ExcelJS.Workbook();
@@ -559,7 +559,9 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
         quantity: qty, unit: null, rule_id: rule ? rule.id : null, rule_version: rule ? rule.version : null,
         points_earned: points, employee_ref: String(agg.employee ?? ''), sku: null, bin_code: null,
         rule_ppu: rule ? rule.points_per_unit : 0, rule_bp: rule ? rule.base_points : 0,
-        source_file: fileName, file_hash: fileHash, source_row: agg.row, work_completed_at: dateKey, period_date: dateKey,
+        // source_row = numeric date key too (UNIQUE identity uses source_row —
+        // metric row number is the SAME for every date in a matrix import)
+        source_file: fileName, file_hash: fileHash, source_row: numericDate, work_completed_at: dateKey, period_date: dateKey,
         metadata_json: JSON.stringify({ matrix: true, date: dateKey, metrics: agg.metrics }),
       });
       produced.push({ row: agg.row, userId, aggregated: true, points, date: dateKey });
@@ -616,10 +618,10 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
   const status = errors.length ? 'PARTIAL' : 'DONE';
   await db.run(
     `UPDATE import_jobs SET status=?, total_rows=?, valid_rows=?, invalid_rows=?,
-       processed_rows=?, skipped_rows=?, error_rows=?, completed_at=datetime('now')
+       processed_rows=?, skipped_rows=?, error_rows=?, completed_at=?
      WHERE id=?`,
     [status, txRows.length + errors.length + skipped.length, txRows.length, errors.length,
-      txRows.length, skipped.length, errors.length, jobId],
+      txRows.length, skipped.length, errors.length, nowIso(), jobId],
   );
   await db.run(
     'UPDATE productivity_transactions SET import_batch_id=? WHERE file_hash=? AND is_void=0',

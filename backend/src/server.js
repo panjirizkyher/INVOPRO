@@ -9,6 +9,7 @@ import path from 'path';
 import fs from 'fs';
 
 const app = express();
+app.set('trust proxy', 1); // nginx di depan — X-Forwarded-For utk rate-limit akurat
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 200 });

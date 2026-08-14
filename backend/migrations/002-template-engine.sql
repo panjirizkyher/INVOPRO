@@ -84,6 +84,8 @@ CREATE INDEX IF NOT EXISTS idx_prod_tx_srcfile ON productivity_transactions(sour
 
 -- Idempotency/source uniqueness keyed on template+file+row.
 -- source_id is a placeholder 0 for template-sourced rows, so it cannot be part of the key.
--- CREATE UNIQUE INDEX is portable across PG + SQLite (unlike a UNIQUE() table constraint
--- that references columns added by a later migration).
-CREATE UNIQUE INDEX IF NOT EXISTS uq_prod_tx_tpl_file_row ON productivity_transactions(template_id, source_file, source_row, is_void);
+-- OLD index (template_id, source_file, source_row, is_void) collides for matrix imports
+-- (MARKOUT: many dates share source_row) and for two different files with same row number.
+-- Replaced by file_hash-aware identity index (G6).
+DROP INDEX IF EXISTS uq_prod_tx_tpl_file_row;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_prod_tx_identity ON productivity_transactions(template_id, source_file, source_row, file_hash, is_void);
