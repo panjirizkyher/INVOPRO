@@ -108,6 +108,22 @@ async function seed() {
   await def('master_priorities', ['Low','Medium','High','Critical']);
   await def('master_report_types', ['Cycle Count','Stock Opname','Mark Out','Relocation','Bin Creation','Bin Deletion','Investigation','Adjustment','Lainnya']);
   await def('master_status', ['Open','Claimed','Process','Done']);
+
+  // SLA per task type (menit) + bobot poin (default_weight) — default operasional
+  const slaDefaults = [
+    ['Tambah BIN', 30, 1], ['Hapus BIN', 30, 1], ['Update BIN', 30, 1],
+    ['Relokasi Barang', 240, 2], ['Cycle Count', 1440, 1], ['Stock Opname', 1440, 3],
+    ['Mark Out', 120, 1], ['Investigasi Selisih', 1440, 2], ['Label BIN', 30, 1],
+    ['Update Master', 60, 1], ['Lainnya', 240, 1],
+  ];
+  for (const [ttName, minutes, weight] of slaDefaults) {
+    const tt = await db.get('SELECT id FROM master_task_types WHERE name = ?', [ttName]);
+    if (!tt) continue;
+    await db.run('UPDATE master_task_types SET default_weight=? WHERE id=?', [weight, tt.id]);
+    const sl = await db.get('SELECT id FROM sla_config WHERE task_type_id = ?', [tt.id]);
+    if (sl) await db.run('UPDATE sla_config SET minutes=? WHERE id=?', [minutes, sl.id]);
+    else await db.run('INSERT INTO sla_config (task_type_id, minutes, is_active) VALUES (?,?,1)', [tt.id, minutes]);
+  }
   // Warehouses — real INVOPRO locations (idempotent by code)
   const whList = [
     ['320 Main DC', 'WH01', 'Main DC'],

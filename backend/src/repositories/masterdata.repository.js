@@ -20,7 +20,7 @@ export const RESOURCES = {
   rack:       { table: 'racks', fillable: ['zone_id', 'name', 'code'], required: ['zone_id', 'name'], fk: { zone_id: 'zones' }, unique: ['code'], searchable: ['name', 'code'], sortable: ['id', 'name', 'code'] },
   bin:        { table: 'bins', fillable: ['rack_id', 'bin_code', 'description'], required: ['rack_id', 'bin_code'], fk: { rack_id: 'racks' }, unique: ['bin_code'], searchable: ['bin_code', 'description'], sortable: ['id', 'bin_code'] },
   item:       { table: 'items', fillable: ['sku', 'name', 'uom', 'description'], required: ['sku', 'name'], unique: ['sku'], searchable: ['sku', 'name'], sortable: ['id', 'sku', 'name'] },
-  task_type:  { table: 'master_task_types', fillable: ['name', 'code', 'category', 'default_unit', 'requires_quantity', 'allows_custom_name', 'display_order'], required: ['name'], unique: ['code'], searchable: ['name', 'code'], sortable: ['id', 'name', 'display_order'] },
+  task_type:  { table: 'master_task_types', fillable: ['name', 'code', 'category', 'default_unit', 'requires_quantity', 'allows_custom_name', 'display_order', 'default_weight'], required: ['name'], unique: ['code'], searchable: ['name', 'code'], sortable: ['id', 'name', 'display_order'] },
   priority:   { table: 'master_priorities', fillable: ['name', 'level', 'color'], required: ['name'], unique: ['name'], searchable: ['name'], sortable: ['id', 'name', 'level'] },
   status:     { table: 'master_status', fillable: ['name', 'order_seq'], required: ['name'], unique: ['name'], searchable: ['name'], sortable: ['id', 'name', 'order_seq'] },
   report_type:{ table: 'master_report_types', fillable: ['name', 'category'], required: ['name'], unique: ['name'], searchable: ['name'], sortable: ['id', 'name'] },

@@ -4,6 +4,7 @@ import { useI18n } from '../../lib/i18n';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import ConfigPanel from './ConfigPanel';
 
 // P-6/P-2: Master Data — all PRD §44 resources, dynamic columns from data.
 // Read-only browsing + create (admin). Deletion is soft (backend).
@@ -96,13 +97,18 @@ export default function MasterDataView() {
             value={resource}
             onChange={(e) => setResource(e.target.value)}
           >
+            <option value="__config">⚙️ Konfigurasi</option>
             {RESOURCES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
           </select>
           <Button variant="outline" onClick={load} disabled={loading}>{loading ? '...' : 'Refresh'}</Button>
-          <Button onClick={() => setShowCreate((v) => !v)}>+ Tambah</Button>
+          {resource !== '__config' && <Button onClick={() => setShowCreate((v) => !v)}>+ Tambah</Button>}
         </div>
       </header>
 
+      {resource === '__config' ? (
+        <ConfigPanel />
+      ) : (
+        <>
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {showCreate && (
@@ -145,6 +151,8 @@ export default function MasterDataView() {
           </tbody>
         </table>
       </div>
+        </>
+      )}
     </div>
   );
 }

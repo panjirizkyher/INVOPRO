@@ -210,6 +210,11 @@ export const api = {
     return request<any>(`/reports/detail${qs ? `?${qs}` : ''}`);
   },
 
+  // ---- Settings (KPI config + SLA per priority) ----
+  getSettings: () => request<Record<string, unknown>>('/settings'),
+  updateSettings: (body: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
+
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
