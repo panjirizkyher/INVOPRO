@@ -13,8 +13,17 @@ const get = (sql, p = []) => db.get(sql, p);
 const ins = (sql, p = []) => db.insert(sql, p);
 
 async function ensureTaskType(code, name) {
-  const ex = await get('SELECT id FROM master_task_types WHERE code=?', [code]);
-  if (ex) return ex.id;
+  // cek by code ATAU name (seed.js insert task types by name tanpa code dulu —
+  // kalau hanya cek code, nama yang sama akan di-insert lagi = DUPLIKAT)
+  const ex = await get(
+    'SELECT id FROM master_task_types WHERE code=? OR name=? ORDER BY is_active DESC, id ASC LIMIT 1',
+    [code, name],
+  );
+  if (ex) {
+    // pastikan baris aktif ini punya code yang benar
+    await run('UPDATE master_task_types SET code=?, name=?, is_active=1 WHERE id=?', [code, name, ex.id]);
+    return ex.id;
+  }
   return ins('INSERT INTO master_task_types (code,name,default_weight,is_active) VALUES (?,?,1,1)', [code, name]);
 }
 const PUT = await ensureTaskType('PUTAWAY', 'Putaway / Pickbin');

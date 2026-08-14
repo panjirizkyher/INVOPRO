@@ -18,8 +18,8 @@ export default function SlaRulesPanel() {
   const load = useCallback(async () => {
     try {
       const [tt, sla] = await Promise.all([
-        api.listMaster('task_type', { perPage: 200, active: 'all' }),
-        api.listMaster('sla', { perPage: 200, active: 'all' }),
+        api.listMaster('task_type', { perPage: 200 }),
+        api.listMaster('sla', { perPage: 200 }),
       ]);
       const tasks = Array.isArray(tt) ? tt : tt?.data || [];
       const slaRows = Array.isArray(sla) ? sla : sla?.data || [];
