@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import ctrl from '../controllers/productivity.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { hasPermission } from '../middleware/rbac.middleware.js';
 import { requirePerm } from '../middleware/rbac.middleware.js';
 import { validate } from '../middleware/validation.middleware.js';
 import { idParamSchema, createRuleSchema } from '../validators/schemas.js';

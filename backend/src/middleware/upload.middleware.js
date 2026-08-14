@@ -40,6 +40,30 @@ const upload = multer({
   fileFilter,
 });
 
+const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.pdf'];
+const IMAGE_MIME = [
+  'image/jpeg', 'image/jpg', 'image/png',
+  'application/pdf',
+];
+const imageStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.bin';
+    cb(null, `${randomUUID()}${ext}`);
+  },
+});
+const imageFilter = (_req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (!IMAGE_EXT.includes(ext)) return cb(new Error('INVALID_IMAGE_EXT'));
+  if (!IMAGE_MIME.includes(file.mimetype)) return cb(new Error('INVALID_IMAGE_MIME'));
+  cb(null, true);
+};
+export const uploadImage = multer({
+  storage: imageStorage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: imageFilter,
+});
+
 export function removeUploadedFile(file) {
   if (file && file.path) {
     try { fs.unlinkSync(file.path); } catch { /* ignore */ }

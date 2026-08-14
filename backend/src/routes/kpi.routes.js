@@ -2,6 +2,8 @@ import { Router } from 'express';
 import ctrl from '../controllers/kpi.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { requirePerm } from '../middleware/rbac.middleware.js';
+import { validate } from '../middleware/validation.middleware.js';
+import { idParamSchema } from '../validators/schemas.js';
 
 const router = Router();
 router.use(authenticate);
@@ -17,6 +19,7 @@ router.get('/rules', requirePerm('kpi:configure'), ctrl.listRules);
 
 // configure (Super User / Admin)
 router.post('/rules', requirePerm('kpi:configure'), ctrl.createRule);
+router.put('/rules/:id', validate(idParamSchema, 'params'), requirePerm('kpi:configure'), ctrl.updateRule);
 router.post('/recalculate', requirePerm('kpi:configure'), ctrl.recalculate);
 
 export default router;

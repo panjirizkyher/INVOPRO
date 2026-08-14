@@ -4,7 +4,8 @@
  * Operational fact (ticket) -> productivity rule -> productivity transaction.
  * SERVER-SIDE calculation only. Never trusts points from the client.
  *
- * No KPI here (that is a later task).
+ * 005G part 2: ported to async DB adapter. Period filters computed in JS
+ * (driver-agnostic — no SQLite-only date()/strftime() in SQL path).
  */
 import ticketRepo from '../repositories/ticket.repository.js';
 import masterRepo from '../repositories/masterdata.repository.js';
@@ -20,8 +21,8 @@ const PRIORITY_NAME = { 1: 'LOW', 2: 'MEDIUM', 3: 'HIGH', 4: 'CRITICAL' };
  * Resolve the active rule for a task type at a given completion time.
  * Throws PRODUCTIVITY_RULE_NOT_FOUND if none applies (TASK 002 §14).
  */
-export function resolveActiveRule(taskTypeId, completedAt) {
-  const rule = prodRepo.resolveRule(taskTypeId, completedAt);
+export async function resolveActiveRule(taskTypeId, completedAt) {
+  const rule = await prodRepo.resolveRule(taskTypeId, completedAt);
   if (!rule) {
     throw new BusinessRuleError(
       'Tidak ada aturan produktivitas yang berlaku untuk pekerjaan ini.',
@@ -34,7 +35,6 @@ export function resolveActiveRule(taskTypeId, completedAt) {
 /**
  * Determine SLA outcome from duration vs sla target (minutes).
  * Returns { isWithinSla, adjustmentPercent }.
- * adjustmentPercent comes from the rule (bonus if within, penalty if past).
  */
 export function calculateSlaAdjustment({ slaMinutes, durationSeconds, rule }) {
   if (!slaMinutes || slaMinutes <= 0 || durationSeconds == null) {
@@ -45,9 +45,7 @@ export function calculateSlaAdjustment({ slaMinutes, durationSeconds, rule }) {
   return { isWithinSla: within, adjustmentPercent: pct };
 }
 
-/**
- * Build the human-readable calculation note (PRD §42 auditability).
- */
+/** Build the human-readable calculation note (PRD §42 auditability). */
 function buildNote({ rule, quantity, unit, basePoints, pointsPerUnit, prioMult, slaPct, earnedCenti }) {
   const q = quantity ?? 0;
   const parts = [];
@@ -84,28 +82,15 @@ export function calculateProductivity({ rule, quantity, priorityId, durationSeco
   });
 
   const note = buildNote({
-    rule,
-    quantity,
-    unit: rule.unit,
-    basePoints: rule.base_points ?? 0,
-    pointsPerUnit: rule.points_per_unit ?? 0,
-    prioMult,
-    slaPct: sla.adjustmentPercent,
-    earnedCenti,
+    rule, quantity, unit: rule.unit, basePoints: rule.base_points ?? 0,
+    pointsPerUnit: rule.points_per_unit ?? 0, prioMult, slaPct: sla.adjustmentPercent, earnedCenti,
   });
 
   return {
-    ruleId: rule.id,
-    ruleVersion: rule.version,
-    quantity,
-    unit: rule.unit,
-    pointsPerUnitSnapshot: rule.points_per_unit ?? 0,
-    basePointsSnapshot: rule.base_points ?? 0,
-    priorityMultiplierApplied: prioMult,
-    slaAdjustmentPercent: sla.adjustmentPercent,
-    isWithinSla: sla.isWithinSla,
-    pointsEarned: earnedCenti,
-    calculationNote: note,
+    ruleId: rule.id, ruleVersion: rule.version, quantity, unit: rule.unit,
+    pointsPerUnitSnapshot: rule.points_per_unit ?? 0, basePointsSnapshot: rule.base_points ?? 0,
+    priorityMultiplierApplied: prioMult, slaAdjustmentPercent: sla.adjustmentPercent,
+    isWithinSla: sla.isWithinSla, pointsEarned: earnedCenti, calculationNote: note,
     displayPoints: toDisplayPoints(earnedCenti),
   };
 }
@@ -115,14 +100,10 @@ export function calculateProductivity({ rule, quantity, priorityId, durationSeco
  * Idempotent: a second call for the same ticket returns the existing one.
  * Atomic with ticket completion (handled by caller via repository transaction).
  */
-export function createForTicket({ ticket, rule, completedAt, durationSeconds, slaMinutes, user }) {
+export async function createForTicket({ ticket, rule, completedAt, durationSeconds, slaMinutes, user }) {
   const calc = calculateProductivity({
-    rule,
-    quantity: ticket.quantity,
-    priorityId: ticket.priority_id,
-    durationSeconds,
-    slaMinutes,
-    completedAt,
+    rule, quantity: ticket.quantity, priorityId: ticket.priority_id,
+    durationSeconds, slaMinutes, completedAt,
   });
 
   // period_date must be WIB (Asia/Jakarta), not UTC. completedAt is UTC ISO.
@@ -130,7 +111,7 @@ export function createForTicket({ ticket, rule, completedAt, durationSeconds, sl
   const wib = new Date(completedUtc.getTime() + 7 * 3600 * 1000);
   const periodDate = wib.toISOString().slice(0, 10);
 
-  const { inserted, transaction } = prodRepo.insertTransaction({
+  const { inserted, transaction } = await prodRepo.insertTransaction({
     user_id: ticket.pic_id,
     source_type: 'TICKET',
     source_id: ticket.id,
@@ -161,12 +142,12 @@ export function createForTicket({ ticket, rule, completedAt, durationSeconds, sl
 
 // ---------------------------------------------------------- rule management
 
-export function listRules() {
+export async function listRules() {
   return prodRepo.listRules();
 }
 
-export function getRule(id) {
-  const r = prodRepo.findRuleById(id);
+export async function getRule(id) {
+  const r = await prodRepo.findRuleById(id);
   if (!r) throw new NotFoundError('Aturan produktivitas tidak ditemukan.');
   return r;
 }
@@ -175,23 +156,23 @@ export function getRule(id) {
  * Create a new rule. If an active rule exists for the same task type,
  * it is closed (effective_to) and the new one takes over (versioning).
  */
-export function createRule(data, actor) {
+export async function createRule(data, actor) {
   if (data.task_type_id != null) {
-    const tt = masterRepo.findTaskType(data.task_type_id);
+    const tt = await masterRepo.findTaskType(data.task_type_id);
     if (!tt) throw new ValidationError('Task type tidak valid.', { task_type_id: 'tidak ditemukan' });
   }
   const effectiveFrom = data.effective_from || new Date().toISOString().replace('T', ' ').slice(0, 19);
 
   // close the currently-active same-scope rule
-  const current = prodRepo.resolveRule(data.task_type_id ?? null, effectiveFrom);
+  const current = await prodRepo.resolveRule(data.task_type_id ?? null, effectiveFrom);
   if (current && current.is_active) {
-    prodRepo.closeRule(current.id, effectiveFrom);
+    await prodRepo.closeRule(current.id, effectiveFrom);
   }
 
-  const latest = prodRepo.findLatestRule(data.task_type_id ?? null);
+  const latest = await prodRepo.findLatestRule(data.task_type_id ?? null);
   const version = (latest && latest.v) ? Number(latest.v) + 1 : 1;
 
-  const rule = prodRepo.insertRule({
+  const rule = await prodRepo.insertRule({
     name: data.name,
     task_type_id: data.task_type_id ?? null,
     unit: data.unit ?? null,
@@ -209,7 +190,7 @@ export function createRule(data, actor) {
     created_by: actor?.id ?? null,
   });
 
-  auditRepo.insertAudit({
+  await auditRepo.insertAudit({
     userId: actor?.id ?? null,
     action: 'CREATE_PROD_RULE',
     entity: 'productivity_rules',
@@ -224,18 +205,17 @@ export function createRule(data, actor) {
  * Create a NEW version of an existing rule (TASK 002 §4).
  * Does not edit the historical row.
  */
-export function createVersion(id, data, actor) {
-  const existing = prodRepo.findRuleById(id);
+export async function createVersion(id, data, actor) {
+  const existing = await prodRepo.findRuleById(id);
   if (!existing) throw new NotFoundError('Aturan produktivitas tidak ditemukan.');
 
   const effectiveFrom = data.effective_from || new Date().toISOString().replace('T', ' ').slice(0, 19);
-  // close the old version
-  prodRepo.closeRule(existing.id, effectiveFrom);
+  await prodRepo.closeRule(existing.id, effectiveFrom);
 
-  const latest = prodRepo.findLatestRule(existing.task_type_id ?? null);
+  const latest = await prodRepo.findLatestRule(existing.task_type_id ?? null);
   const version = (latest && latest.v) ? Number(latest.v) + 1 : Number(existing.version) + 1;
 
-  const rule = prodRepo.insertRule({
+  const rule = await prodRepo.insertRule({
     name: data.name || existing.name,
     task_type_id: existing.task_type_id,
     unit: data.unit ?? existing.unit,
@@ -253,7 +233,7 @@ export function createVersion(id, data, actor) {
     created_by: actor?.id ?? null,
   });
 
-  auditRepo.insertAudit({
+  await auditRepo.insertAudit({
     userId: actor?.id ?? null,
     action: 'VERSION_PROD_RULE',
     entity: 'productivity_rules',
@@ -264,11 +244,11 @@ export function createVersion(id, data, actor) {
   return rule;
 }
 
-export function setActive(id, isActive, actor) {
-  const existing = prodRepo.findRuleById(id);
+export async function setActive(id, isActive, actor) {
+  const existing = await prodRepo.findRuleById(id);
   if (!existing) throw new NotFoundError('Aturan produktivitas tidak ditemukan.');
-  prodRepo.setActive(id, isActive);
-  auditRepo.insertAudit({
+  await prodRepo.setActive(id, isActive);
+  await auditRepo.insertAudit({
     userId: actor?.id ?? null,
     action: isActive ? 'ACTIVATE_PROD_RULE' : 'DEACTIVATE_PROD_RULE',
     entity: 'productivity_rules',
@@ -277,17 +257,17 @@ export function setActive(id, isActive, actor) {
   return prodRepo.findRuleById(id);
 }
 
-export function listTransactions({ userId, page, perPage, period } = {}) {
+export async function listTransactions({ userId, page, perPage, period } = {}) {
   return prodRepo.listTransactions({ userId, page, perPage, period });
 }
 
-export function getTransaction(id) {
-  const t = prodRepo.getById(id);
+export async function getTransaction(id) {
+  const t = await prodRepo.getById(id);
   if (!t) throw new NotFoundError('Transaksi produktivitas tidak ditemukan.');
   return t;
 }
 
-export function getTaskTypeMeta(taskTypeId) {
+export async function getTaskTypeMeta(taskTypeId) {
   return prodRepo.findTaskTypeMeta(taskTypeId);
 }
 
@@ -297,19 +277,21 @@ export function getTaskTypeMeta(taskTypeId) {
  * @param period 'today' | 'week' | 'month' | null (null = all-time)
  * @returns [{ task_type, points, quantity }]
  */
-export function productivityByTaskType(period = null) {
+export async function productivityByTaskType(period = null) {
   const db = getDb();
   const where = ["pt.is_void = 0"];
-  const params = [];
   if (period === 'today') {
-    where.push("pt.period_date = date('now','+7 hours')");
+    const k = wibPeriodKey('DAILY');
+    where.push(`pt.period_date = '${k}'`);
   } else if (period === 'week') {
-    where.push("pt.period_date >= date('now','+7 hours','-6 days')");
+    const [s, e] = wibWeekRange();
+    where.push(`pt.period_date >= '${s}' AND pt.period_date <= '${e}'`);
   } else if (period === 'month') {
-    where.push("strftime('%Y-%m', pt.period_date) = strftime('%Y-%m', date('now','+7 hours'))");
+    const k = wibPeriodKey('MONTHLY');
+    where.push(`substr(pt.period_date,1,7) = '${k}'`);
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db.prepare(`
+  const rows = await db.all(`
     SELECT COALESCE(mt.name, 'Lainnya') AS task_type,
            COALESCE(SUM(pt.points_earned), 0) AS points,
            COALESCE(SUM(pt.quantity), 0) AS quantity
@@ -319,12 +301,33 @@ export function productivityByTaskType(period = null) {
     ${clause}
     GROUP BY mt.name
     ORDER BY points DESC
-  `).all(...params);
+  `);
   return rows.map((r) => ({
     task_type: r.task_type,
     points: Number(r.points || 0),
     quantity: Number(r.quantity || 0),
   }));
+}
+
+/** WIB period key (driver-agnostic) for 'today'/'month'. */
+function wibPeriodKey(type) {
+  // shift UTC now to WIB (UTC+7), then read as UTC so the calendar date is WIB
+  const d = new Date(Date.now() + 7 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  if (type === 'DAILY') return `${y}-${m}-${day}`;
+  return `${y}-${m}`;
+}
+
+/** WIB Monday..Sunday date range for current week. */
+function wibWeekRange() {
+  const d = new Date(Date.now() + 7 * 3600 * 1000);
+  const dow = (d.getUTCDay() + 6) % 7; // 0=Monday
+  const monday = new Date(d.getTime() - dow * 86400000);
+  const sunday = new Date(monday.getTime() + 6 * 86400000);
+  const fmt = (dt) => `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  return [fmt(monday), fmt(sunday)];
 }
 
 export default {

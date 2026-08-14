@@ -13,7 +13,13 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const sql = fs.readFileSync(path.join(__dirname, '..', '..', 'migrations', '001-init-pg.sql'), 'utf8');
+const migrationsDir = path.join(__dirname, '..', '..', 'migrations');
+
+// Apply all 00N-*.sql in lexical order (idempotent: CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT EXISTS)
+const files = fs
+  .readdirSync(migrationsDir)
+  .filter((f) => /^0+\d+.*\.sql$/.test(f))
+  .sort();
 
 const pool = process.env.PGURL
   ? new Pool({ connectionString: process.env.PGURL })
@@ -29,16 +35,21 @@ async function main() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // split on semicolons that terminate statements at line start (our DDL is one statement per block)
-    const statements = sql
-      .split(/;\s*$/m)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-    for (const st of statements) {
-      await client.query(st);
+    let total = 0;
+    for (const file of files) {
+      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      const statements = sql
+        .split(/;\s*$/m)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      for (const st of statements) {
+        await client.query(st);
+      }
+      total += statements.length;
+      console.log(`[migrate-pg] ${file}: ${statements.length} statements`);
     }
     await client.query('COMMIT');
-    console.log(`[migrate-pg] applied ${statements.length} statements OK`);
+    console.log(`[migrate-pg] applied ${total} statements across ${files.length} file(s) OK`);
   } catch (e) {
     await client.query('ROLLBACK');
     console.error('[migrate-pg] FAILED:', e.message);

@@ -18,6 +18,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { Pool } from 'pg';
 import config from '../config/index.js';
+import dbModule from '../db.js';
 
 let sqliteDb = null;
 let pgPool = null;
@@ -90,35 +91,37 @@ function makeSQLiteAdapter(db) {
 }
 
 function makePgAdapter(pool) {
+  let currentClient = null; // set during a transaction so all queries run on the same connection
+  const q = (sql, params) => (currentClient || pool).query(toPg(sql), params);
   return {
     driver: 'pg',
     async query(sql, params = []) {
-      const res = await pool.query(toPg(sql), params);
+      const res = await q(sql, params);
       return { rows: res.rows, rowCount: res.rowCount };
     },
     async get(sql, params = []) {
-      const res = await pool.query(toPg(sql), params);
+      const res = await q(sql, params);
       return res.rows[0];
     },
     async all(sql, params = []) {
-      const res = await pool.query(toPg(sql), params);
+      const res = await q(sql, params);
       return res.rows;
     },
     async run(sql, params = []) {
-      const res = await pool.query(toPg(sql), params);
+      const res = await q(sql, params);
       return { changes: res.rowCount ?? 0, lastId: 0 };
     },
     async insert(sql, params = []) {
-      // ensure RETURNING id so we get the new row id (postgres)
       const lowered = sql.trim().toLowerCase();
       const withReturning = /returning\s+id\s*$/.test(lowered)
         ? sql
         : `${sql.trim().replace(/;\s*$/, '')} RETURNING id`;
-      const res = await pool.query(toPg(withReturning), params);
+      const res = await q(withReturning, params);
       return Number(res.rows[0]?.id ?? 0);
     },
     async transaction(fn) {
       const client = await pool.connect();
+      currentClient = client;
       try {
         await client.query('BEGIN');
         const r = await fn();
@@ -128,6 +131,7 @@ function makePgAdapter(pool) {
         await client.query('ROLLBACK');
         throw e;
       } finally {
+        currentClient = null;
         client.release();
       }
     },
@@ -142,13 +146,35 @@ export function getDb() {
   if (driver === 'pg') {
     cached = makePgAdapter(pgInstance());
   } else {
-    cached = makeSQLiteAdapter(sqliteInstance());
+    // Reuse the existing better-sqlite3 connection owned by db.js (it already
+    // created the schema). Do NOT open a second connection.
+    cached = makeSQLiteAdapter(sqliteInstanceFromDb());
   }
   return cached;
 }
 
+// Use db.js's already-initialized connection (schema + WAL + FK pragma set).
+// Imported as ESM so it is the SAME instance every other module uses.
+function sqliteInstanceFromDb() {
+  return dbModule;
+}
+
 export function getDriver() {
   return (process.env.DB_DRIVER || config.db.driver || 'sqlite').toLowerCase();
+}
+
+/** Run a function inside a transaction (driver-agnostic, async). */
+export function transaction(fn) {
+  const driver = (process.env.DB_DRIVER || config.db.driver || 'sqlite').toLowerCase();
+  if (driver === 'pg') {
+    return makePgAdapter(pgInstance()).transaction(fn);
+  }
+  return makeSQLiteAdapter(sqliteInstanceFromDb()).transaction(fn);
+}
+
+/** Dialect-neutral UTC timestamp (replaces SQL datetime('now')). */
+export function nowIso() {
+  return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
 export async function closeDb() {

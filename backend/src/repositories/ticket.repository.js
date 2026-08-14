@@ -5,6 +5,8 @@
  *  - claim() is a single guarded UPDATE (no check-then-act race)
  *  - duration is written as a literal computed in the service layer,
  *    never inside the same UPDATE that sets finish_time
+ *
+ * 005G part 2: ported from sync db.prepare() to async DB adapter.
  */
 import { getDb, nowIso } from '../config/database.js';
 
@@ -25,16 +27,16 @@ const BASE_SELECT = `
     LEFT JOIN warehouses w ON w.id = t.warehouse_id
 `;
 
-export function findById(id) {
-  return getDb().prepare(`${BASE_SELECT} WHERE t.id = ?`).get(id);
+export async function findById(id) {
+  return getDb().get(`${BASE_SELECT} WHERE t.id = ?`, [id]);
 }
 
 /** Raw row without joins — for state checks. */
-export function findRawById(id) {
-  return getDb().prepare('SELECT * FROM tickets WHERE id = ?').get(id);
+export async function findRawById(id) {
+  return getDb().get('SELECT * FROM tickets WHERE id = ?', [id]);
 }
 
-export function list({ scopeUserId = null, statusId = null, limit = 50, offset = 0 } = {}) {
+export async function list({ scopeUserId = null, statusId = null, limit = 50, offset = 0 } = {}) {
   const where = [];
   const params = [];
   if (scopeUserId !== null) {
@@ -46,33 +48,29 @@ export function list({ scopeUserId = null, statusId = null, limit = 50, offset =
     params.push(statusId);
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = getDb()
-    .prepare(`${BASE_SELECT} ${clause} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset);
-  const total = getDb()
-    .prepare(`SELECT COUNT(*) AS c FROM tickets t ${clause}`)
-    .get(...params).c;
+  const rows = await getDb()
+    .all(`${BASE_SELECT} ${clause} ORDER BY t.created_at DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]);
+  const total = (await getDb()
+    .get(`SELECT COUNT(*) AS c FROM tickets t ${clause}`, params)).c;
   return { rows, total };
 }
 
-export function countToday(datePrefix) {
-  return getDb()
-    .prepare("SELECT COUNT(*) AS c FROM tickets WHERE substr(created_at,1,10) = ?")
-    .get(datePrefix).c;
+export async function countToday(datePrefix) {
+  return (await getDb()
+    .get("SELECT COUNT(*) AS c FROM tickets WHERE substr(created_at,1,10) = ?", [datePrefix])).c;
 }
 
-export function insert(data) {
+export async function insert(data) {
   const db = getDb();
   const ts = nowIso();
-  const info = db
-    .prepare(
-      `INSERT INTO tickets
-         (ticket_no, description, reporter_id, warehouse_id, area_id,
-          task_type_id, priority_id, status_id, sla_minutes, quantity, unit,
-          created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    )
-    .run(
+  const id = await db.insert(
+    `INSERT INTO tickets
+       (ticket_no, description, reporter_id, warehouse_id, area_id,
+        task_type_id, priority_id, status_id, sla_minutes, quantity, unit,
+        created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [
       data.ticket_no,
       data.description,
       data.reporter_id,
@@ -85,37 +83,38 @@ export function insert(data) {
       data.quantity ?? null,
       data.unit ?? null,
       ts,
-      ts
-    );
-  return findById(Number(info.lastInsertRowid));
+      ts,
+    ]
+  );
+  return findById(Number(id));
 }
 
 /**
  * Atomic claim (PRD §21).
  * Guard lives in the WHERE clause; returns true only if this call won the race.
  */
-export function claimAtomic(ticketId, userId, processStatusId) {
+export async function claimAtomic(ticketId, userId, processStatusId) {
   const ts = nowIso();
-  const info = getDb()
-    .prepare(
+  const info = await getDb()
+    .run(
       `UPDATE tickets
           SET pic_id = ?, status_id = ?, start_time = ?, updated_at = ?
-        WHERE id = ? AND pic_id IS NULL`
-    )
-    .run(userId, processStatusId, ts, ts, ticketId);
+        WHERE id = ? AND pic_id IS NULL`,
+      [userId, processStatusId, ts, ts, ticketId]
+    );
   return info.changes === 1;
 }
 
 /** Assign by a leader — same guard, different actor. */
-export function assignAtomic(ticketId, assigneeId, processStatusId) {
+export async function assignAtomic(ticketId, assigneeId, processStatusId) {
   const ts = nowIso();
-  const info = getDb()
-    .prepare(
+  const info = await getDb()
+    .run(
       `UPDATE tickets
           SET pic_id = ?, status_id = ?, start_time = ?, updated_at = ?
-        WHERE id = ? AND pic_id IS NULL`
-    )
-    .run(assigneeId, processStatusId, ts, ts, ticketId);
+        WHERE id = ? AND pic_id IS NULL`,
+      [assigneeId, processStatusId, ts, ts, ticketId]
+    );
   return info.changes === 1;
 }
 
@@ -123,18 +122,18 @@ export function assignAtomic(ticketId, assigneeId, processStatusId) {
  * Complete. Duration is passed in already computed — never derived
  * inside this statement (reading finish_time here yields the OLD value).
  */
-export function complete(ticketId, doneStatusId, finishTime, durationSeconds) {
-  const info = getDb()
-    .prepare(
+export async function complete(ticketId, doneStatusId, finishTime, durationSeconds) {
+  const info = await getDb()
+    .run(
       `UPDATE tickets
           SET status_id = ?, finish_time = ?, processing_seconds = ?, updated_at = ?
-        WHERE id = ? AND status_id != ?`
-    )
-    .run(doneStatusId, finishTime, durationSeconds, nowIso(), ticketId, doneStatusId);
+        WHERE id = ? AND status_id != ?`,
+      [doneStatusId, finishTime, durationSeconds, nowIso(), ticketId, doneStatusId]
+    );
   return info.changes === 1;
 }
 
-export function updateFields(ticketId, fields) {
+export async function updateFields(ticketId, fields) {
   const allowed = ['description', 'priority_id', 'area_id', 'task_type_id'];
   const sets = [];
   const params = [];
@@ -147,74 +146,72 @@ export function updateFields(ticketId, fields) {
   if (!sets.length) return false;
   sets.push('updated_at = ?');
   params.push(nowIso(), ticketId);
-  const info = getDb()
-    .prepare(`UPDATE tickets SET ${sets.join(', ')} WHERE id = ?`)
-    .run(...params);
+  const info = await getDb()
+    .run(`UPDATE tickets SET ${sets.join(', ')} WHERE id = ?`, params);
   return info.changes === 1;
 }
 
 // ---------- status lookup ----------
 
-export function findStatusByName(name) {
-  return getDb().prepare('SELECT * FROM master_status WHERE name = ?').get(name);
+export async function findStatusByName(name) {
+  return getDb().get('SELECT * FROM master_status WHERE name = ?', [name]);
 }
 
-export function findStatusById(id) {
-  return getDb().prepare('SELECT * FROM master_status WHERE id = ?').get(id);
+export async function findStatusById(id) {
+  return getDb().get('SELECT * FROM master_status WHERE id = ?', [id]);
 }
 
-export function listStatuses() {
-  return getDb().prepare('SELECT * FROM master_status ORDER BY id').all();
+export async function listStatuses() {
+  return getDb().all('SELECT * FROM master_status ORDER BY id');
 }
 
 // ---------- history / comments ----------
 
-export function insertHistory({ ticketId, userId, action, fromVal = null, toVal = null }) {
-  getDb()
-    .prepare(
+export async function insertHistory({ ticketId, userId, action, fromVal = null, toVal = null }) {
+  await getDb()
+    .run(
       `INSERT INTO ticket_history (ticket_id, user_id, action, from_val, to_val, created_at)
-       VALUES (?,?,?,?,?,?)`
-    )
-    .run(ticketId, userId, action, fromVal, toVal, nowIso());
+       VALUES (?,?,?,?,?,?)`,
+      [ticketId, userId, action, fromVal, toVal, nowIso()]
+    );
 }
 
-export function listHistory(ticketId) {
+export async function listHistory(ticketId) {
   return getDb()
-    .prepare(
+    .all(
       `SELECT h.*, u.full_name AS user_name
          FROM ticket_history h
          LEFT JOIN users u ON u.id = h.user_id
         WHERE h.ticket_id = ?
-        ORDER BY h.created_at ASC, h.id ASC`
-    )
-    .all(ticketId);
+        ORDER BY h.created_at ASC, h.id ASC`,
+      [ticketId]
+    );
 }
 
-export function insertComment(ticketId, userId, message) {
-  const info = getDb()
-    .prepare(
-      'INSERT INTO ticket_comments (ticket_id, user_id, text, created_at) VALUES (?,?,?,?)'
-    )
-    .run(ticketId, userId, message, nowIso());
-  return Number(info.lastInsertRowid);
+export async function insertComment(ticketId, userId, message) {
+  const id = await getDb()
+    .insert(
+      'INSERT INTO ticket_comments (ticket_id, user_id, text, created_at) VALUES (?,?,?,?)',
+      [ticketId, userId, message, nowIso()]
+    );
+  return Number(id);
 }
 
-export function listComments(ticketId) {
+export async function listComments(ticketId) {
   return getDb()
-    .prepare(
+    .all(
       `SELECT c.*, c.text AS message, u.full_name AS user_name
          FROM ticket_comments c
          LEFT JOIN users u ON u.id = c.user_id
         WHERE c.ticket_id = ?
-        ORDER BY c.created_at ASC`
-    )
-    .all(ticketId);
+        ORDER BY c.created_at ASC`,
+      [ticketId]
+    );
 }
 
-export function listImages(ticketId) {
+export async function listImages(ticketId) {
   return getDb()
-    .prepare('SELECT * FROM ticket_images WHERE ticket_id = ? ORDER BY id')
-    .all(ticketId);
+    .all('SELECT * FROM ticket_images WHERE ticket_id = ? ORDER BY id', [ticketId]);
 }
 
 export default {

@@ -22,7 +22,7 @@ function extractToken(req) {
   return token || null;
 }
 
-export function authenticate(req, _res, next) {
+export async function authenticate(req, _res, next) {
   const token = extractToken(req);
   if (!token) {
     return next(new AuthenticationError('Token tidak ditemukan. Silakan login.', 'NO_TOKEN'));
@@ -41,7 +41,7 @@ export function authenticate(req, _res, next) {
     );
   }
 
-  const user = userRepo.findById(payload.id);
+  const user = await userRepo.findById(payload.id);
   if (!user) {
     return next(new AuthenticationError('Akun tidak ditemukan.', 'USER_NOT_FOUND'));
   }

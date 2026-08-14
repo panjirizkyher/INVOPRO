@@ -27,8 +27,7 @@ const ROLES = {
 };
 
 export async function seedTestData() {
-  const { getDb } = await import('../src/config/database.js');
-  const db = getDb();
+  const { default: db } = await import('../src/db.js');
 
   // permissions
   const insPerm = db.prepare('INSERT OR IGNORE INTO permissions (code,label) VALUES (?,?)');

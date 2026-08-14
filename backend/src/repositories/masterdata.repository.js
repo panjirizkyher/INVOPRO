@@ -3,6 +3,9 @@
  * The ONLY layer that knows SQL for master tables.
  * Generic, config-driven CRUD with pagination/search/sort/filter/soft-delete.
  * No arbitrary SQL from user input: table names and columns come from a fixed allowlist.
+ *
+ * 005G part 2: ported from sync db.prepare() to async DB adapter (src/db/adapter.js).
+ * SQLite stays the default/test driver; PG works via DB_DRIVER=pg.
  */
 import { getDb, nowIso } from '../config/database.js';
 import { ValidationError, NotFoundError, ConflictError } from '../utils/errors.js';
@@ -64,28 +67,28 @@ function buildWhere(c, { search, active } = {}) {
   return { clause: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
 }
 
-export function list(resource, { page = 1, perPage = 20, search = '', sort = 'id', order = 'ASC', active = '' } = {}) {
+export async function list(resource, { page = 1, perPage = 20, search = '', sort = 'id', order = 'ASC', active = '' } = {}) {
   const c = cfg(resource);
   const sortCol = c.sortable.includes(sort) ? sort : 'id';
   const sortDir = order === 'DESC' ? 'DESC' : 'ASC';
   const { clause, params } = buildWhere(c, { search, active });
   const db = getDb();
-  const total = db.prepare(`SELECT COUNT(*) AS c FROM ${c.table} ${clause}`).get(...params).c;
-  const rows = db.prepare(`SELECT * FROM ${c.table} ${clause} ORDER BY ${sortCol} ${sortDir} LIMIT ? OFFSET ?`)
-    .all(...params, perPage, (page - 1) * perPage);
+  const total = (await db.get(`SELECT COUNT(*) AS c FROM ${c.table} ${clause}`, params)).c;
+  const rows = await db.all(`SELECT * FROM ${c.table} ${clause} ORDER BY ${sortCol} ${sortDir} LIMIT ? OFFSET ?`,
+    [...params, perPage, (page - 1) * perPage]);
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   return { rows, total, page: Number(page), perPage: Number(perPage), totalPages };
 }
 
-export function get(resource, id) {
+export async function get(resource, id) {
   const c = cfg(resource);
-  const row = getDb().prepare(`SELECT * FROM ${c.table} WHERE id = ?`).get(id);
+  const row = await getDb().get(`SELECT * FROM ${c.table} WHERE id = ?`, [id]);
   if (!row) throw new NotFoundError(`Master ${resource} #${id} tidak ditemukan.`);
   return row;
 }
 
 /** Validate required fields, uniqueness, and foreign keys. Throws ValidationError. */
-export function validate(resource, data, { ignoreId = null, skipRequired = false } = {}) {
+export async function validate(resource, data, { ignoreId = null, skipRequired = false } = {}) {
   const c = cfg(resource);
   if (!skipRequired) {
     const missing = (c.required || []).filter((k) => data[k] === undefined || data[k] === null || data[k] === '');
@@ -95,7 +98,7 @@ export function validate(resource, data, { ignoreId = null, skipRequired = false
   // unique
   for (const u of c.unique || []) {
     if (data[u] === undefined) continue;
-    const existing = getDb().prepare(`SELECT id FROM ${c.table} WHERE ${u} = ? AND deleted_at IS NULL`).get(data[u]);
+    const existing = await getDb().get(`SELECT id FROM ${c.table} WHERE ${u} = ? AND deleted_at IS NULL`, [data[u]]);
     if (existing && existing.id !== ignoreId) {
       throw new ConflictError(`Nilai ${u} sudah digunakan: ${data[u]}`, { field: u });
     }
@@ -103,58 +106,59 @@ export function validate(resource, data, { ignoreId = null, skipRequired = false
   // foreign keys
   for (const [col, ref] of Object.entries(c.fk || {})) {
     if (data[col] === undefined || data[col] === null) continue;
-    const refRow = getDb().prepare(`SELECT id FROM ${ref} WHERE id = ?`).get(data[col]);
+    const refRow = await getDb().get(`SELECT id FROM ${ref} WHERE id = ?`, [data[col]]);
     if (!refRow) throw new ValidationError(`Referensi tidak valid: ${col}=${data[col]} (${ref} tidak ditemukan)`, { field: col, code: 'FK_INVALID' });
   }
 }
 
-export function create(resource, data) {
+export async function create(resource, data) {
   const c = cfg(resource);
-  validate(resource, data);
+  await validate(resource, data);
   const cols = c.fillable.filter((k) => data[k] !== undefined);
   const db = getDb();
   const placeholders = cols.map(() => '?').join(', ');
-  const info = db.prepare(`INSERT INTO ${c.table} (${cols.join(', ')}) VALUES (${placeholders})`)
-    .run(...cols.map((k) => data[k]));
-  return get(resource, info.lastInsertRowid);
+  const id = await db.insert(`INSERT INTO ${c.table} (${cols.join(', ')}) VALUES (${placeholders})`,
+    cols.map((k) => data[k]));
+  return get(resource, id);
 }
 
-export function update(resource, id, data) {
+export async function update(resource, id, data) {
   const c = cfg(resource);
-  get(resource, id); // existence
+  await get(resource, id); // existence
   const cols = c.fillable.filter((k) => data[k] !== undefined && k !== 'id');
   if (!cols.length) throw new ValidationError('Tidak ada field yang diubah.');
-  validate(resource, { ...data, id }, { ignoreId: Number(id), skipRequired: true });
+  await validate(resource, { ...data, id }, { ignoreId: Number(id), skipRequired: true });
   const db = getDb();
   const sets = cols.map((k) => `${k} = ?`).join(', ');
-  db.prepare(`UPDATE ${c.table} SET ${sets} WHERE id = ?`).run(...cols.map((k) => data[k]), id);
+  await db.run(`UPDATE ${c.table} SET ${sets} WHERE id = ?`, [...cols.map((k) => data[k]), id]);
   return get(resource, id);
 }
 
 /** Soft delete (deactivate) or restore. Never hard-deletes referenced master data. */
-export function setActive(resource, id, active) {
+export async function setActive(resource, id, active) {
   const c = cfg(resource);
-  const row = get(resource, id);
+  const row = await get(resource, id);
   if (!SOFT_DELETE_TABLES.has(c.table)) {
     throw new ValidationError(`Resource ${resource} tidak mendukung soft delete.`, { code: 'NO_SOFT_DELETE' });
   }
   const db = getDb();
   if (active) {
-    db.prepare(`UPDATE ${c.table} SET is_active = 1, deleted_at = NULL WHERE id = ?`).run(id);
+    await db.run(`UPDATE ${c.table} SET is_active = 1, deleted_at = NULL WHERE id = ?`, [id]);
   } else {
-    db.prepare(`UPDATE ${c.table} SET is_active = 0, deleted_at = ? WHERE id = ?`).run(nowIso(), id);
+    await db.run(`UPDATE ${c.table} SET is_active = 0, deleted_at = ? WHERE id = ?`, [nowIso(), id]);
   }
   return get(resource, id);
 }
 
 /** Child rows that reference this master (used to block hard delete / warn). */
-export function hasActiveReferences(resource, id) {
+export async function hasActiveReferences(resource, id) {
   const c = cfg(resource);
+  const db = getDb();
   for (const [child, def] of Object.entries(RESOURCES)) {
     if (!def.fk) continue;
     for (const [col, ref] of Object.entries(def.fk)) {
       if (ref === c.table) {
-        const n = getDb().prepare(`SELECT COUNT(*) AS c FROM ${def.table} WHERE ${col} = ? AND deleted_at IS NULL`).get(id).c;
+        const n = (await db.get(`SELECT COUNT(*) AS c FROM ${def.table} WHERE ${col} = ? AND deleted_at IS NULL`, [id])).c;
         if (n > 0) return true;
       }
     }
@@ -163,20 +167,20 @@ export function hasActiveReferences(resource, id) {
 }
 
 // ---- Backward-compatible helpers used by ticket.service (TASK 002) ----
-export function findTaskType(id) {
-  return getDb().prepare('SELECT * FROM master_task_types WHERE id = ?').get(id);
+export async function findTaskType(id) {
+  return getDb().get('SELECT * FROM master_task_types WHERE id = ?', [id]);
 }
-export function findPriority(id) {
-  return getDb().prepare('SELECT * FROM master_priorities WHERE id = ?').get(id);
+export async function findPriority(id) {
+  return getDb().get('SELECT * FROM master_priorities WHERE id = ?', [id]);
 }
-export function findWarehouse(id) {
-  return getDb().prepare('SELECT * FROM warehouses WHERE id = ?').get(id);
+export async function findWarehouse(id) {
+  return getDb().get('SELECT * FROM warehouses WHERE id = ?', [id]);
 }
-export function findArea(id) {
-  return getDb().prepare('SELECT * FROM areas WHERE id = ?').get(id);
+export async function findArea(id) {
+  return getDb().get('SELECT * FROM areas WHERE id = ?', [id]);
 }
-export function findSlaForTaskType(taskTypeId) {
-  return getDb().prepare('SELECT * FROM sla_config WHERE task_type_id = ?').get(taskTypeId);
+export async function findSlaForTaskType(taskTypeId) {
+  return getDb().get('SELECT * FROM sla_config WHERE task_type_id = ?', [taskTypeId]);
 }
 
 export default {

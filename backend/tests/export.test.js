@@ -12,13 +12,13 @@ import fs from 'node:fs';
 import ExcelJS from 'exceljs';
 import { seedProductivityDb } from './prod-fixtures.js';
 import { createApp } from '../src/app.js';
-import { getDb } from '../src/config/database.js';
+import db from '../src/db.js';
 import exportService from '../src/services/export.service.js';
 
 let app, tokens, tmpDir;
 beforeEach(async () => {
   seedProductivityDb();
-  const dbh = getDb();
+  const dbh = db;
   const hash = bcrypt.hashSync('password123', 10);
   dbh.prepare("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com','bm@wipms.com')").run(hash);
   // seed some data to export
@@ -80,7 +80,7 @@ describe('TASK 005D — Excel Export', () => {
 
   it('3. audit log written on export', async () => {
     await request(app).get('/api/v1/export/bin').set(...Object.entries(A(tokens.su))[0]);
-    const logs = getDb().prepare("SELECT * FROM audit_logs WHERE action='EXPORT' AND table_name='export'").all();
+    const logs = db.prepare("SELECT * FROM audit_logs WHERE action='EXPORT' AND table_name='export'").all();
     expect(logs.length).toBeGreaterThanOrEqual(1);
     expect(logs[0].changes).toContain('bin');
   });

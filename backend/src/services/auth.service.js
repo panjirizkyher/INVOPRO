@@ -13,10 +13,10 @@ import { AuthenticationError } from '../utils/errors.js';
  * Login. The same generic message is returned for unknown email and wrong
  * password so the endpoint cannot be used to enumerate accounts.
  */
-export function login({ email, password, ip = null }) {
+export async function login({ email, password, ip = null }) {
   const GENERIC = 'Email atau password salah.';
 
-  const user = userRepo.findByEmail(String(email).trim().toLowerCase());
+  const user = await userRepo.findByEmail(String(email).trim().toLowerCase());
   if (!user) throw new AuthenticationError(GENERIC, 'INVALID_CREDENTIALS');
   if (user.is_active === 0) {
     throw new AuthenticationError('Akun Anda tidak aktif.', 'USER_INACTIVE');
@@ -26,9 +26,9 @@ export function login({ email, password, ip = null }) {
   if (!valid) throw new AuthenticationError(GENERIC, 'INVALID_CREDENTIALS');
 
   const token = signToken(user);
-  const permissions = [...getPermissions(user.role_id)];
+  const permissions = [...(await getPermissions(user.role_id))];
 
-  auditRepo.insertAudit({
+  await auditRepo.insertAudit({
     userId: user.id,
     action: 'LOGIN',
     entity: 'users',
@@ -43,8 +43,8 @@ export function login({ email, password, ip = null }) {
   };
 }
 
-export function logout(user, ip = null) {
-  auditRepo.insertAudit({
+export async function logout(user, ip = null) {
+  await auditRepo.insertAudit({
     userId: user.id,
     action: 'LOGOUT',
     entity: 'users',
@@ -54,10 +54,10 @@ export function logout(user, ip = null) {
   return { message: 'Berhasil logout.' };
 }
 
-export function me(user) {
+export async function me(user) {
   return {
     user: publicUser(user),
-    permissions: [...getPermissions(user.role_id)],
+    permissions: [...(await getPermissions(user.role_id))],
   };
 }
 

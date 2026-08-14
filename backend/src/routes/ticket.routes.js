@@ -10,6 +10,7 @@ import {
   commentSchema,
   assignSchema,
 } from '../validators/schemas.js';
+import { uploadImage } from '../middleware/upload.middleware.js';
 
 const router = Router();
 
@@ -65,6 +66,15 @@ router.post(
   requirePerm('ticket:comment'),
   validate(commentSchema),
   ctrl.comment
+);
+
+// image attachment upload (non-public uploads dir, UUID filename)
+router.post(
+  '/:id/images',
+  validate(idParamSchema, 'params'),
+  requirePerm('ticket:upload'),
+  uploadImage.single('file'),
+  ctrl.uploadImage
 );
 
 export default router;

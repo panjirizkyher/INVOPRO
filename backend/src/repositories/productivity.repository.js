@@ -1,6 +1,8 @@
 /**
  * Productivity data access. All productivity SQL lives here.
  * Centi-points: 1.00 point == 100 stored int. Avoids float drift.
+ *
+ * 005G part 2: ported from sync db.prepare() to async DB adapter.
  */
 import { getDb, nowIso } from '../config/database.js';
 
@@ -12,12 +14,12 @@ const TT_SELECT = `
    WHERE t.id = ?
 `;
 
-export function findTaskTypeMeta(taskTypeId) {
-  return getDb().prepare('SELECT id, code, name, category, default_unit, requires_quantity, allows_custom_name FROM master_task_types WHERE id = ?').get(taskTypeId);
+export async function findTaskTypeMeta(taskTypeId) {
+  return getDb().get('SELECT id, code, name, category, default_unit, requires_quantity, allows_custom_name FROM master_task_types WHERE id = ?', [taskTypeId]);
 }
 
-export function findRuleById(id) {
-  return getDb().prepare('SELECT * FROM productivity_rules WHERE id = ?').get(id);
+export async function findRuleById(id) {
+  return getDb().get('SELECT * FROM productivity_rules WHERE id = ?', [id]);
 }
 
 /**
@@ -26,88 +28,86 @@ export function findRuleById(id) {
  * and effective_from <= completedAt < effective_to (or effective_to NULL).
  * Priority: task-type-specific first, then global.
  */
-export function resolveRule(taskTypeId, completedAt) {
-  const row = getDb()
-    .prepare(
+export async function resolveRule(taskTypeId, completedAt) {
+  const row = await getDb()
+    .get(
       `SELECT * FROM productivity_rules
         WHERE task_type_id = ?
           AND is_active = 1
           AND effective_from <= ?
           AND (effective_to IS NULL OR effective_to > ?)
-        ORDER BY version DESC LIMIT 1`
-    )
-    .get(taskTypeId, completedAt, completedAt);
+        ORDER BY version DESC LIMIT 1`,
+      [taskTypeId, completedAt, completedAt]
+    );
   if (row) return row;
 
   // fallback to global rule (task_type_id IS NULL)
   return getDb()
-    .prepare(
+    .get(
       `SELECT * FROM productivity_rules
         WHERE task_type_id IS NULL
           AND is_active = 1
           AND effective_from <= ?
           AND (effective_to IS NULL OR effective_to > ?)
-        ORDER BY version DESC LIMIT 1`
-    )
-    .get(completedAt, completedAt);
+        ORDER BY version DESC LIMIT 1`,
+      [completedAt, completedAt]
+    );
 }
 
-export function listRules({ includeInactive = false } = {}) {
+export async function listRules({ includeInactive = false } = {}) {
   return getDb()
-    .prepare(
+    .all(
       `SELECT r.*, m.name AS task_type_name
          FROM productivity_rules r
          LEFT JOIN master_task_types m ON m.id = r.task_type_id
         WHERE (? = 1 OR r.is_active = 1)
-        ORDER BY r.task_type_id IS NULL, r.task_type_id, r.effective_from DESC`
-    )
-    .all(includeInactive ? 1 : 0);
+        ORDER BY r.task_type_id IS NULL, r.task_type_id, r.effective_from DESC`,
+      [includeInactive ? 1 : 0]
+    );
 }
 
-export function findLatestRule(taskTypeId) {
+export async function findLatestRule(taskTypeId) {
   return getDb()
-    .prepare('SELECT MAX(version) AS v, COUNT(*) AS c FROM productivity_rules WHERE task_type_id IS NULL OR task_type_id = ?')
-    .get(taskTypeId);
+    .get('SELECT MAX(version) AS v, COUNT(*) AS c FROM productivity_rules WHERE task_type_id IS NULL OR task_type_id = ?', [taskTypeId]);
 }
 
-export function insertRule(data) {
-  const info = getDb()
-    .prepare(
+export async function insertRule(data) {
+  const id = await getDb()
+    .insert(
       `INSERT INTO productivity_rules
         (name, task_type_id, unit, points_per_unit, base_points, min_points, max_points,
          priority_multiplier, sla_bonus_percent, sla_penalty_percent, effective_from, effective_to,
          version, is_active, created_by)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    )
-    .run(
-      data.name,
-      data.task_type_id ?? null,
-      data.unit ?? null,
-      data.points_per_unit ?? 0,
-      data.base_points ?? 0,
-      data.min_points ?? null,
-      data.max_points ?? null,
-      data.priority_multiplier ?? null,
-      data.sla_bonus_percent ?? 0,
-      data.sla_penalty_percent ?? 0,
-      data.effective_from,
-      data.effective_to ?? null,
-      data.version ?? 1,
-      data.is_active ? 1 : 0,
-      data.created_by ?? null
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        data.name,
+        data.task_type_id ?? null,
+        data.unit ?? null,
+        data.points_per_unit ?? 0,
+        data.base_points ?? 0,
+        data.min_points ?? null,
+        data.max_points ?? null,
+        data.priority_multiplier ?? null,
+        data.sla_bonus_percent ?? 0,
+        data.sla_penalty_percent ?? 0,
+        data.effective_from,
+        data.effective_to ?? null,
+        data.version ?? 1,
+        data.is_active ? 1 : 0,
+        data.created_by ?? null,
+      ]
     );
-  return findRuleById(Number(info.lastInsertRowid));
+  return findRuleById(Number(id));
 }
 
 /** Close an existing version by setting effective_to just before the new version starts. */
-export function closeRule(ruleId, effectiveTo) {
-  getDb()
-    .prepare('UPDATE productivity_rules SET effective_to = ?, is_active = 0 WHERE id = ?')
-    .run(effectiveTo, ruleId);
+export async function closeRule(ruleId, effectiveTo) {
+  await getDb()
+    .run('UPDATE productivity_rules SET effective_to = ?, is_active = 0 WHERE id = ?', [effectiveTo, ruleId]);
 }
 
-export function setActive(ruleId, isActive) {
-  getDb().prepare('UPDATE productivity_rules SET is_active = ? WHERE id = ?').run(isActive ? 1 : 0, ruleId);
+export async function setActive(ruleId, isActive) {
+  await getDb().run('UPDATE productivity_rules SET is_active = ? WHERE id = ?', [isActive ? 1 : 0, ruleId]);
 }
 
 /**
@@ -115,20 +115,18 @@ export function setActive(ruleId, isActive) {
  * The UNIQUE(source_type, source_id, is_void) constraint backs this.
  * Returns { inserted, transaction }.
  */
-export function insertTransaction(data) {
+export async function insertTransaction(data) {
   const db = getDb();
   try {
-    const info = db
-      .prepare(
-        `INSERT INTO productivity_transactions
-          (user_id, source_type, source_id, ticket_id, task_type_id, warehouse_id, area_id,
-           priority_id, quantity, unit, rule_id, rule_version, points_per_unit_snapshot,
-           base_points_snapshot, priority_multiplier_applied, sla_adjustment_percent,
-           points_earned, calculation_note, work_started_at, work_completed_at,
-           duration_seconds, is_within_sla, period_date)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-      )
-      .run(
+    const id = await db.insert(
+      `INSERT INTO productivity_transactions
+        (user_id, source_type, source_id, ticket_id, task_type_id, warehouse_id, area_id,
+         priority_id, quantity, unit, rule_id, rule_version, points_per_unit_snapshot,
+         base_points_snapshot, priority_multiplier_applied, sla_adjustment_percent,
+         points_earned, calculation_note, work_started_at, work_completed_at,
+         duration_seconds, is_within_sla, period_date)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
         data.user_id,
         data.source_type,
         data.source_id,
@@ -151,31 +149,32 @@ export function insertTransaction(data) {
         data.work_completed_at ?? null,
         data.duration_seconds ?? null,
         data.is_within_sla ?? null,
-        data.period_date ?? null
-      );
-    return { inserted: true, transaction: findTransactionById(Number(info.lastInsertRowid)) };
+        data.period_date ?? null,
+      ]
+    );
+    return { inserted: true, transaction: await findTransactionById(Number(id)) };
   } catch (err) {
-    if (err && err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      const existing = getDb()
-        .prepare('SELECT * FROM productivity_transactions WHERE source_type = ? AND source_id = ? AND is_void = 0')
-        .get(data.source_type, data.source_id);
+    // SQLite: SQLITE_CONSTRAINT_UNIQUE ; PostgreSQL: 23505
+    if (err && (err.code === 'SQLITE_CONSTRAINT_UNIQUE' || err.code === '23505')) {
+      const existing = await getDb()
+        .get('SELECT * FROM productivity_transactions WHERE source_type = ? AND source_id = ? AND is_void = 0',
+          [data.source_type, data.source_id]);
       return { inserted: false, transaction: existing };
     }
     throw err;
   }
 }
 
-export function findTransactionById(id) {
-  return getDb().prepare('SELECT * FROM productivity_transactions WHERE id = ?').get(id);
+export async function findTransactionById(id) {
+  return getDb().get('SELECT * FROM productivity_transactions WHERE id = ?', [id]);
 }
 
-export function findActiveBySource(sourceType, sourceId) {
+export async function findActiveBySource(sourceType, sourceId) {
   return getDb()
-    .prepare('SELECT * FROM productivity_transactions WHERE source_type = ? AND source_id = ? AND is_void = 0')
-    .get(sourceType, sourceId);
+    .get('SELECT * FROM productivity_transactions WHERE source_type = ? AND source_id = ? AND is_void = 0', [sourceType, sourceId]);
 }
 
-export function listTransactions({ userId = null, page = 1, perPage = 50, period = null } = {}) {
+export async function listTransactions({ userId = null, page = 1, perPage = 50, period = null } = {}) {
   const where = [];
   const params = [];
   if (userId !== null) {
@@ -187,38 +186,37 @@ export function listTransactions({ userId = null, page = 1, perPage = 50, period
     params.push(period);
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = getDb()
-    .prepare(
+  const rows = await getDb()
+    .all(
       `SELECT t.*, u.full_name AS user_name, m.name AS task_type_name
          FROM productivity_transactions t
          LEFT JOIN users u ON u.id = t.user_id
          LEFT JOIN master_task_types m ON m.id = t.task_type_id
         ${clause}
         ORDER BY t.work_completed_at DESC, t.id DESC
-        LIMIT ? OFFSET ?`
-    )
-    .all(...params, perPage, (page - 1) * perPage);
-  const total = getDb()
-    .prepare(`SELECT COUNT(*) AS c FROM productivity_transactions t ${clause}`)
-    .get(...params).c;
+        LIMIT ? OFFSET ?`,
+      [...params, perPage, (page - 1) * perPage]
+    );
+  const total = (await getDb()
+    .get(`SELECT COUNT(*) AS c FROM productivity_transactions t ${clause}`, params)).c;
   return { rows, total };
 }
 
-export function getById(id) {
+export async function getById(id) {
   return getDb()
-    .prepare(
+    .get(
       `SELECT t.*, u.full_name AS user_name, m.name AS task_type_name, r.name AS rule_name
          FROM productivity_transactions t
          LEFT JOIN users u ON u.id = t.user_id
          LEFT JOIN master_task_types m ON m.id = t.task_type_id
          LEFT JOIN productivity_rules r ON r.id = t.rule_id
-        WHERE t.id = ?`
-    )
-    .get(id);
+        WHERE t.id = ?`,
+      [id]
+    );
 }
 
 /** Total earned points (in centi-points) for a user/period, not voided. */
-export function sumPoints({ userId = null, period = null } = {}) {
+export async function sumPoints({ userId = null, period = null } = {}) {
   const where = ['t.is_void = 0'];
   const params = [];
   if (userId !== null) {
@@ -229,9 +227,8 @@ export function sumPoints({ userId = null, period = null } = {}) {
     where.push('t.period_date = ?');
     params.push(period);
   }
-  const row = getDb()
-    .prepare(`SELECT COALESCE(SUM(t.points_earned),0) AS total FROM productivity_transactions t WHERE ${where.join(' AND ')}`)
-    .get(...params);
+  const row = await getDb()
+    .get(`SELECT COALESCE(SUM(t.points_earned),0) AS total FROM productivity_transactions t WHERE ${where.join(' AND ')}`, params);
   return row.total;
 }
 

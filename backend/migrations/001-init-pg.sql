@@ -7,6 +7,10 @@
 --   TEXT dates                        -> TEXT (app stores ISO-8601 strings; queries compare as text)
 --   is_active / deleted_at            -> included inline (replaces SQLite ALTER evolution)
 -- Run with: psql "$DATABASE_URL" -f migrations/001-init-pg.sql
+--
+-- NOTE: table order matters for PostgreSQL — referenced tables (master data,
+-- users, tickets) are created BEFORE tables that FK to them. SQLite tolerates
+-- forward FK references; PostgreSQL does NOT.
 
 -- ============ ROLES & PERMISSIONS (RBAC) ============
 CREATE TABLE IF NOT EXISTS roles (
@@ -28,24 +32,7 @@ CREATE TABLE IF NOT EXISTS role_permissions (
   FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
 );
 
--- ============ USERS ============
-CREATE TABLE IF NOT EXISTS users (
-  id BIGSERIAL PRIMARY KEY,
-  email TEXT UNIQUE NOT NULL,
-  username TEXT UNIQUE,
-  password_hash TEXT NOT NULL,
-  full_name TEXT NOT NULL,
-  role_id BIGINT NOT NULL,
-  department_id BIGINT,
-  warehouse_id BIGINT,
-  is_active INTEGER DEFAULT 1,
-  created_at TEXT DEFAULT NOW(),
-  FOREIGN KEY (role_id) REFERENCES roles(id),
-  FOREIGN KEY (department_id) REFERENCES master_departments(id),
-  FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
-);
-
--- ============ MASTER DATA ============
+-- ============ MASTER DATA (must exist before users/tickets FK) ============
 CREATE TABLE IF NOT EXISTS warehouses (
   id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, code TEXT, location TEXT,
   is_active INTEGER DEFAULT 1, deleted_at TEXT
@@ -99,6 +86,23 @@ CREATE TABLE IF NOT EXISTS sla_config (
   id BIGSERIAL PRIMARY KEY, task_type_id BIGINT UNIQUE, minutes INTEGER,
   is_active INTEGER DEFAULT 1, deleted_at TEXT,
   FOREIGN KEY (task_type_id) REFERENCES master_task_types(id)
+);
+
+-- ============ USERS ============
+CREATE TABLE IF NOT EXISTS users (
+  id BIGSERIAL PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  username TEXT UNIQUE,
+  password_hash TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role_id BIGINT NOT NULL,
+  department_id BIGINT,
+  warehouse_id BIGINT,
+  is_active INTEGER DEFAULT 1,
+  created_at TEXT DEFAULT NOW(),
+  FOREIGN KEY (role_id) REFERENCES roles(id),
+  FOREIGN KEY (department_id) REFERENCES master_departments(id),
+  FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
 
 -- ============ TICKETS ============
@@ -292,8 +296,7 @@ CREATE TABLE IF NOT EXISTS productivity_transactions (
   is_void INTEGER DEFAULT 0,
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (rule_id) REFERENCES productivity_rules(id),
-  FOREIGN KEY (ticket_id) REFERENCES tickets(id),
-  UNIQUE (source_type, source_id, is_void)
+  FOREIGN KEY (ticket_id) REFERENCES tickets(id)
 );
 CREATE INDEX IF NOT EXISTS idx_prod_tx_user_period ON productivity_transactions(user_id, period_date);
 CREATE INDEX IF NOT EXISTS idx_prod_tx_tasktype ON productivity_transactions(task_type_id);

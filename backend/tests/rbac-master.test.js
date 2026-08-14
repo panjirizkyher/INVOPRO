@@ -10,12 +10,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { seedProductivityDb } from './prod-fixtures.js';
 import { createApp } from '../src/app.js';
-import { getDb } from '../src/config/database.js';
+import db from '../src/db.js';
 
 let app, tokens;
 beforeEach(async () => {
   seedProductivityDb();
-  const dbh = getDb();
+  const dbh = db;
   const hash = bcrypt.hashSync('password123', 10);
   dbh.prepare("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com','bm@wipms.com')").run(hash);
   app = express();

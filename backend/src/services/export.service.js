@@ -28,7 +28,7 @@ export async function exportEntity(routeKey, filters = {}, user = {}) {
   const perm = ENTITY_PERM[routeKey];
   if (!perm) throw new Error(`Permission export tidak terdaftar: ${routeKey}`);
 
-  const rows = key === 'dashboard' ? fetchDashboard(filters) : fetchRows(routeKey, filters);
+  const rows = key === 'dashboard' ? await fetchDashboard(filters) : await fetchRows(routeKey, filters);
   const columns = getColumns(routeKey);
 
   const wb = new ExcelJS.Workbook();
@@ -41,7 +41,7 @@ export async function exportEntity(routeKey, filters = {}, user = {}) {
 
   const filename = `export_${key}_${ts()}.xlsx`;
 
-  auditRepo.insertAudit({
+  await auditRepo.insertAudit({
     userId: user?.id ?? null,
     action: 'EXPORT',
     entity: 'export',

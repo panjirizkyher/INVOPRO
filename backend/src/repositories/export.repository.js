@@ -3,6 +3,8 @@
  * Each entity maps to a column definition (business-friendly headers) + a
  * read-only SELECT. Filters: from/to (date), warehouse_id, limit.
  * No writes happen here — export is read-only.
+ *
+ * 005G part 2: ported from sync db.prepare() to async DB adapter.
  */
 import { getDb } from '../config/database.js';
 import { ValidationError } from '../utils/errors.js';
@@ -186,7 +188,7 @@ export function getColumns(entity) {
   return cols.map((c) => c[0]);
 }
 
-export function fetchRows(entity, filters = {}) {
+export async function fetchRows(entity, filters = {}) {
   const key = ENTITIES[entity];
   const qb = QUERIES[key];
   if (!qb) throw new ValidationError(`Entitas export tidak dikenal: ${entity}`, { code: 'UNKNOWN_ENTITY' });
@@ -196,18 +198,18 @@ export function fetchRows(entity, filters = {}) {
   }[key] || 't.period_date';
   const { where, params } = buildWhere(filters, { dateCol: dateAlias });
   const { sql, params: p } = qb({ where, params });
-  return getDb().prepare(sql).all(...p);
+  return getDb().all(sql, p);
 }
 
 /** Dashboard = aggregate snapshot (read-only summary rows). */
-export function fetchDashboard(filters = {}) {
+export async function fetchDashboard(filters = {}) {
   const db = getDb();
   const rows = [];
-  const totalBins = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
-  const totalItems = db.prepare('SELECT COUNT(*) c FROM items').get().c;
-  const openTickets = db.prepare("SELECT COUNT(*) c FROM tickets tk JOIN master_status ts ON ts.id=tk.status_id WHERE ts.name NOT IN ('Selesai','Done','Closed','Cancelled')").get().c;
+  const totalBins = (await db.get('SELECT COUNT(*) c FROM bins')).c;
+  const totalItems = (await db.get('SELECT COUNT(*) c FROM items')).c;
+  const openTickets = (await db.get("SELECT COUNT(*) c FROM tickets tk JOIN master_status ts ON ts.id=tk.status_id WHERE ts.name NOT IN ('Selesai','Done','Closed','Cancelled')")).c;
   const today = filters.to || new Date().toISOString().slice(0, 10);
-  const ptsToday = db.prepare('SELECT COALESCE(SUM(points_earned),0) v FROM productivity_transactions WHERE period_date = ?').get(today).v;
+  const ptsToday = (await db.get('SELECT COALESCE(SUM(points_earned),0) v FROM productivity_transactions WHERE period_date = ?', [today])).v;
   rows.push({ metric: 'active_bins', value: totalBins });
   rows.push({ metric: 'active_items', value: totalItems });
   rows.push({ metric: 'open_tickets', value: openTickets });

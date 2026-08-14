@@ -7,35 +7,66 @@
  * It never computes points from tickets. Tickets are only read for
  * completion-rate / duration metrics (counts + averages, not points).
  *
- * Periods evaluated in WIB (Asia/Jakarta). DB stores UTC; we convert at
- * read time via SQLite `datetime(ts, '+7 hours')`.
+ * 005G part 2: ported to async DB adapter. Period keys are computed in JS
+ * (driver-agnostic) — no SQLite-only strftime()/date() in the SQL path.
  */
 import { getDb, transaction } from '../config/database.js';
 import kpiRepo from '../repositories/kpi.repository.js';
 
-const WIB_OFFSET = "+7 hours";
+const WIB_OFFSET_HOURS = 7;
 
-/** Build WIB period key from a UTC timestamp string (uses period_date semantics). */
+/** Convert a UTC timestamp string to a JS Date shifted to WIB for period math. */
+function wibDate(ts) {
+  // ts is produced by nowIso() = UTC 'YYYY-MM-DD HH:MM:SS' (no TZ marker).
+  // Parse it as UTC explicitly so the result is timezone-independent.
+  const s = String(ts).includes('T') ? ts : ts.replace(' ', 'T');
+  const d = new Date(s.endsWith('Z') ? s : s + 'Z');
+  if (isNaN(d.getTime())) return new Date();
+  // shift the instant by +7h, then treat the resulting calendar fields as UTC
+  // so the WIB date is timezone-independent (no double local-shift).
+  return new Date(d.getTime() + WIB_OFFSET_HOURS * 3600 * 1000);
+}
+
+const ymd = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+
+/** Build WIB period key from a UTC timestamp string (period_date is stored as 'YYYY-MM-DD' WIB). */
 export function periodKeyFromTimestamp(ts, periodType) {
-  const db = getDb();
-  if (periodType === 'DAILY') return db.prepare(`SELECT strftime('%Y-%m-%d', '${ts}', '+7 hours') k`).get().k;
-  if (periodType === 'WEEKLY') return db.prepare(`SELECT strftime('%Y-W%W', '${ts}', '+7 hours') k`).get().k;
-  if (periodType === 'MONTHLY') return db.prepare(`SELECT strftime('%Y-%m', '${ts}', '+7 hours') k`).get().k;
-  if (periodType === 'YEARLY') return db.prepare(`SELECT strftime('%Y', '${ts}', '+7 hours') k`).get().k;
+  const d = wibDate(ts);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  if (periodType === 'DAILY') return `${y}-${m}-${day}`;
+  if (periodType === 'WEEKLY') {
+    // ISO week number based on WIB date
+    const onejan = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const week = Math.ceil((((d.getTime() - onejan.getTime()) / 86400000) + onejan.getUTCDay() + 1) / 7);
+    return `${y}-W${String(week).padStart(2, '0')}`;
+  }
+  if (periodType === 'MONTHLY') return `${y}-${m}`;
+  if (periodType === 'YEARLY') return `${y}`;
   throw new Error('Unknown period_type ' + periodType);
 }
 
-/** Where-clause against productivity_transactions.period_date (WIB, already stored). */
+/** Return a SQL predicate restricting `col` to the WIB period. Driver-agnostic (substr/LIKE/range). */
 export function periodWhere(col, periodType, periodKey) {
   if (periodType === 'DAILY') return `${col} = '${periodKey}'`;
-  if (periodType === 'WEEKLY') return `strftime('%Y-W%W', ${col}) = '${periodKey}'`;
-  if (periodType === 'MONTHLY') return `strftime('%Y-%m', ${col}) = '${periodKey}'`;
-  if (periodType === 'YEARLY') return `strftime('%Y', ${col}) = '${periodKey}'`;
+  if (periodType === 'MONTHLY') return `substr(${col},1,7) = '${periodKey}'`;
+  if (periodType === 'YEARLY') return `substr(${col},1,4) = '${periodKey}'`;
+  if (periodType === 'WEEKLY') {
+    // convert 'YYYY-Www' to start/end date range (WIB dates)
+    const [yy, ww] = periodKey.split('-W');
+    const jan4 = new Date(Date.UTC(Number(yy), 0, 4));
+    const start = new Date(jan4.getTime() + (Number(ww) - 1) * 7 * 86400000);
+    // back up to Monday
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    const end = new Date(start.getTime() + 6 * 86400000);
+    return `${col} >= '${ymd(start)}' AND ${col} <= '${ymd(end)}'`;
+  }
   return '1=0';
 }
 
 /** Aggregate raw facts for a user over a WIB period from productivity_transactions + tickets. */
-export function gatherFacts(userId, periodType, periodKey) {
+export async function gatherFacts(userId, periodType, periodKey) {
   const db = getDb();
   const txSql = `
     SELECT COALESCE(SUM(points_earned),0) AS points,
@@ -46,12 +77,12 @@ export function gatherFacts(userId, periodType, periodKey) {
     FROM productivity_transactions
     WHERE user_id = ? AND is_void = 0 AND ${periodWhere('period_date', periodType, periodKey)}
   `;
-  const tx = db.prepare(txSql).get(userId);
+  const tx = await db.get(txSql, [userId]);
 
-  const assignedSql = `SELECT COUNT(DISTINCT t.id) AS assigned FROM tickets t WHERE t.pic_id = ? AND ${periodWhere('date(start_time)', periodType, periodKey)}`;
-  const completedSql = `SELECT COUNT(*) AS completed, COALESCE(AVG(CASE WHEN processing_seconds IS NOT NULL THEN processing_seconds END), NULL) AS avg_sec FROM tickets t WHERE t.pic_id = ? AND t.status_id = (SELECT id FROM master_status WHERE name='Done') AND ${periodWhere('date(finish_time)', periodType, periodKey)}`;
-  const assigned = db.prepare(assignedSql).get(userId);
-  const completed = db.prepare(completedSql).get(userId);
+  const assignedSql = `SELECT COUNT(DISTINCT t.id) AS assigned FROM tickets t WHERE t.pic_id = ? AND ${periodWhere('substr(t.start_time,1,10)', periodType, periodKey)}`;
+  const completedSql = `SELECT COUNT(*) AS completed, COALESCE(AVG(CASE WHEN processing_seconds IS NOT NULL THEN processing_seconds END), NULL) AS avg_sec FROM tickets t WHERE t.pic_id = ? AND t.status_id = (SELECT id FROM master_status WHERE name='Done') AND ${periodWhere('substr(t.finish_time,1,10)', periodType, periodKey)}`;
+  const assigned = await db.get(assignedSql, [userId]);
+  const completed = await db.get(completedSql, [userId]);
 
   return {
     points: Number(tx.points || 0),
@@ -66,11 +97,11 @@ export function gatherFacts(userId, periodType, periodKey) {
 }
 
 /** Compute all metrics for a user in a period. Pure (no DB write). */
-export function computeForUser(userId, periodType, periodKey) {
-  const facts = gatherFacts(userId, periodType, periodKey);
+export async function computeForUser(userId, periodType, periodKey) {
+  const facts = await gatherFacts(userId, periodType, periodKey);
   const metrics = {};
 
-  const ptsRule = resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
+  const ptsRule = await resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
   const achPts = (ptsRule && ptsRule.target_value && Number(ptsRule.target_value) > 0)
     ? round1((facts.points / Number(ptsRule.target_value)) * 100)
     : null;
@@ -82,51 +113,53 @@ export function computeForUser(userId, periodType, periodKey) {
   };
 
   const completionRate = facts.assigned > 0 ? (facts.completed / facts.assigned) * 100 : (facts.completed > 0 ? 100 : 0);
+  const crTarget = await resolveTarget('COMPLETION_RATE', periodKey);
   metrics.COMPLETION_RATE = {
     actual: round1(completionRate),
-    target: resolveTarget('COMPLETION_RATE', periodKey),
-    achievement: resolveTarget('COMPLETION_RATE', periodKey) ? round1((completionRate / resolveTarget('COMPLETION_RATE', periodKey)) * 100) : null,
+    target: crTarget,
+    achievement: crTarget ? round1((completionRate / crTarget) * 100) : null,
     unit: 'PERCENT',
   };
 
   const slaDen = facts.slaMet + facts.slaMissed;
   const slaAch = slaDen > 0 ? (facts.slaMet / slaDen) * 100 : (facts.completed > 0 && slaDen === 0 ? 100 : 0);
+  const slaTarget = await resolveTarget('SLA_ACHIEVEMENT', periodKey);
   metrics.SLA_ACHIEVEMENT = {
     actual: round1(slaAch),
-    target: resolveTarget('SLA_ACHIEVEMENT', periodKey),
-    achievement: resolveTarget('SLA_ACHIEVEMENT', periodKey) ? round1((slaAch / resolveTarget('SLA_ACHIEVEMENT', periodKey)) * 100) : null,
+    target: slaTarget,
+    achievement: slaTarget ? round1((slaAch / slaTarget) * 100) : null,
     unit: 'PERCENT',
   };
 
   metrics.AVERAGE_COMPLETION_TIME = {
     actual: facts.avgSeconds,
-    target: resolveTarget('AVERAGE_COMPLETION_TIME', periodKey),
-    achievement: null, // lower-is-better metric; no % achievement
+    target: await resolveTarget('AVERAGE_COMPLETION_TIME', periodKey),
+    achievement: null,
     unit: 'SECONDS',
   };
 
+  const completedTarget = await resolveTarget('COMPLETED_TASKS', periodKey);
   metrics.COMPLETED_TASKS = {
     actual: facts.completed,
-    target: resolveTarget('COMPLETED_TASKS', periodKey),
-    achievement: resolveTarget('COMPLETED_TASKS', periodKey) ? round1((facts.completed / resolveTarget('COMPLETED_TASKS', periodKey)) * 100) : null,
+    target: completedTarget,
+    achievement: completedTarget ? round1((facts.completed / completedTarget) * 100) : null,
     unit: 'COUNT',
   };
 
+  const qtyTarget = await resolveTarget('QUANTITY_COMPLETED', periodKey);
   metrics.QUANTITY_COMPLETED = {
     actual: facts.quantity,
-    target: resolveTarget('QUANTITY_COMPLETED', periodKey),
-    achievement: resolveTarget('QUANTITY_COMPLETED', periodKey) ? round1((facts.quantity / resolveTarget('QUANTITY_COMPLETED', periodKey)) * 100) : null,
+    target: qtyTarget,
+    achievement: qtyTarget ? round1((facts.quantity / qtyTarget) * 100) : null,
     unit: 'COUNT',
   };
-
 
   return { facts, metrics };
 }
 
 /** Resolve active KPI rule for a metric (latest active version, GLOBAL scope). */
-export function resolveKpiRule(metric, periodKey, scope = 'GLOBAL', refId = null) {
-  const db = getDb();
-  const candidates = kpiRepo.listRules({ metric, scope, refId, activeOnly: true });
+export async function resolveKpiRule(metric, periodKey, scope = 'GLOBAL', refId = null) {
+  const candidates = await kpiRepo.listRules({ metric, scope, refId, activeOnly: true });
   if (candidates.length === 0 && scope !== 'GLOBAL') {
     return resolveKpiRule(metric, periodKey, 'GLOBAL', null);
   }
@@ -135,18 +168,18 @@ export function resolveKpiRule(metric, periodKey, scope = 'GLOBAL', refId = null
   return sorted[0];
 }
 
-function resolveTarget(metric, periodKey) {
-  const r = resolveKpiRule(metric, periodKey);
+async function resolveTarget(metric, periodKey) {
+  const r = await resolveKpiRule(metric, periodKey);
   return r && r.target_value != null ? Number(r.target_value) : null;
 }
 
 /** Team aggregation. Denominators recomputed, not averaged from user KPIs. */
-export function computeTeam(periodType, periodKey) {
+export async function computeTeam(periodType, periodKey) {
   const db = getDb();
-  const pts = db.prepare(`SELECT COALESCE(SUM(points_earned),0) p, COALESCE(SUM(quantity),0) q FROM productivity_transactions WHERE is_void=0 AND ${periodWhere('period_date', periodType, periodKey)}`).get();
-  const assigned = db.prepare(`SELECT COUNT(DISTINCT t.id) c FROM tickets t WHERE ${periodWhere('date(start_time)', periodType, periodKey)}`).get();
-  const comp = db.prepare(`SELECT COUNT(*) c, COALESCE(AVG(CASE WHEN processing_seconds IS NOT NULL THEN processing_seconds END), NULL) a FROM tickets t WHERE t.status_id=(SELECT id FROM master_status WHERE name='Done') AND ${periodWhere('date(finish_time)', periodType, periodKey)}`).get();
-  const sla = db.prepare(`SELECT COALESCE(SUM(CASE WHEN is_within_sla=1 THEN 1 ELSE 0 END),0) m, COALESCE(SUM(CASE WHEN is_within_sla=0 THEN 1 ELSE 0 END),0) x FROM productivity_transactions WHERE is_void=0 AND ${periodWhere('period_date', periodType, periodKey)}`).get();
+  const pts = (await db.get(`SELECT COALESCE(SUM(points_earned),0) p, COALESCE(SUM(quantity),0) q FROM productivity_transactions WHERE is_void=0 AND ${periodWhere('period_date', periodType, periodKey)}`));
+  const assigned = (await db.get(`SELECT COUNT(DISTINCT t.id) c FROM tickets t WHERE ${periodWhere('substr(t.start_time,1,10)', periodType, periodKey)}`));
+  const comp = (await db.get(`SELECT COUNT(*) c, COALESCE(AVG(CASE WHEN processing_seconds IS NOT NULL THEN processing_seconds END), NULL) a FROM tickets t WHERE t.status_id=(SELECT id FROM master_status WHERE name='Done') AND ${periodWhere('substr(t.finish_time,1,10)', periodType, periodKey)}`));
+  const sla = (await db.get(`SELECT COALESCE(SUM(CASE WHEN is_within_sla=1 THEN 1 ELSE 0 END),0) m, COALESCE(SUM(CASE WHEN is_within_sla=0 THEN 1 ELSE 0 END),0) x FROM productivity_transactions WHERE is_void=0 AND ${periodWhere('period_date', periodType, periodKey)}`));
 
   const completionRate = assigned.c > 0 ? (comp.c / assigned.c) * 100 : (comp.c > 0 ? 100 : 0);
   const slaDen = sla.m + sla.x;
@@ -159,17 +192,16 @@ export function computeTeam(periodType, periodKey) {
     completionRate: round1(completionRate),
     slaAchievement: round1(slaAch),
     averageCompletionTime: comp.a == null ? null : Number(comp.a),
-    targetAchievement: (() => {
-      const r = resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
+    targetAchievement: (async () => {
+      const r = await resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
       return r && r.target_value > 0 ? round1((Number(pts.p || 0) / Number(r.target_value)) * 100) : null;
     })(),
   };
 }
 
 /** Leaderboard for a period, ranked by metric (default PRODUCTIVITY_POINTS desc). */
-export function rankPeriod(periodType, periodKey, metric = 'PRODUCTIVITY_POINTS', scope = 'GLOBAL', refId = null) {
+export async function rankPeriod(periodType, periodKey, metric = 'PRODUCTIVITY_POINTS', scope = 'GLOBAL', refId = null) {
   const db = getDb();
-  // only users with activity in the period appear
   const sql = `
     SELECT u.id, u.full_name,
            COALESCE(SUM(pt.points_earned),0) AS points,
@@ -184,7 +216,7 @@ export function rankPeriod(periodType, periodKey, metric = 'PRODUCTIVITY_POINTS'
     GROUP BY u.id
     ORDER BY ${rankColumn(metric)} DESC
   `;
-  const rows = db.prepare(sql).all();
+  const rows = await db.all(sql);
   const slaDen = (r) => Number(r.sla_met) + Number(r.sla_missed);
   const ranked = rows.map((r, i) => {
     const slaAch = slaDen(r) > 0 ? (Number(r.sla_met) / slaDen(r)) * 100 : (Number(r.tx_count) > 0 ? 100 : 0);
@@ -195,12 +227,12 @@ export function rankPeriod(periodType, periodKey, metric = 'PRODUCTIVITY_POINTS'
       productivityPoints: Number(r.points),
       completedTasks: Number(r.tx_count),
       quantity: Number(r.quantity),
-      achievement: (() => {
-        const rule = resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
+      achievement: (async () => {
+        const rule = await resolveKpiRule('PRODUCTIVITY_POINTS', periodKey);
         return rule && rule.target_value > 0 ? round1((Number(r.points) / Number(rule.target_value)) * 100) : null;
       })(),
       slaAchievement: round1(slaAch),
-      averageCompletionTime: null, // needs ticket join; acceptable limitation noted in docs
+      averageCompletionTime: null,
     };
   });
   return ranked;
@@ -209,23 +241,23 @@ export function rankPeriod(periodType, periodKey, metric = 'PRODUCTIVITY_POINTS'
 function rankColumn(metric) {
   if (metric === 'COMPLETED_TASKS' || metric === 'QUANTITY_COMPLETED') return 'COALESCE(SUM(pt.quantity),0)';
   if (metric === 'SLA_ACHIEVEMENT') return 'COALESCE(SUM(pt.sla_met),0)';
-  return 'COALESCE(SUM(pt.points_earned),0)'; // PRODUCTIVITY_POINTS default
+  return 'COALESCE(SUM(pt.points_earned),0)';
 }
 
 /** Recalculate & persist KPI results from transactions (idempotent). */
-export function recalculate(periodType = 'MONTHLY', periodKey = null) {
+export async function recalculate(periodType = 'MONTHLY', periodKey = null) {
   const db = getDb();
   const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
   if (!periodKey) {
     periodKey = periodKeyFromTimestamp(now, periodType);
   }
-  const users = db.prepare('SELECT id FROM users WHERE is_active = 1').all();
-  const run = transaction(() => {
+  const users = await db.all('SELECT id FROM users WHERE is_active = 1');
+  await transaction(async () => {
     for (const { id } of users) {
-      const { metrics } = computeForUser(id, periodType, periodKey);
+      const { metrics } = await computeForUser(id, periodType, periodKey);
       for (const [metric, m] of Object.entries(metrics)) {
-        const rule = resolveKpiRule(metric, periodKey);
-        kpiRepo.upsertResult({
+        const rule = await resolveKpiRule(metric, periodKey);
+        await kpiRepo.upsertResult({
           user_id: id,
           period_type: periodType,
           period_key: periodKey,
@@ -240,7 +272,6 @@ export function recalculate(periodType = 'MONTHLY', periodKey = null) {
       }
     }
   });
-  run();
   return { periodType, periodKey, users: users.length };
 }
 

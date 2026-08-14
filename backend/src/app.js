@@ -18,6 +18,8 @@ import kpiRoutes from './routes/kpi.routes.js';
 import masterRoutes from './routes/master.routes.js';
 import importRoutes from './routes/import.routes.js';
 import exportRoutes from './routes/export.routes.js';
+import templateRoutes from './routes/template.routes.js';
+import userRoutes from './routes/user.routes.js';
 
 /**
  * Build the layered API.
@@ -74,6 +76,8 @@ export function createApp({ withAliases = true, withCatchAll = true } = {}) {
   v1.use('/master-data', masterRoutes);
   v1.use('/import', importRoutes);
   v1.use('/export', exportRoutes);
+  v1.use('/templates', templateRoutes);
+  v1.use('/users', userRoutes);
   router.use('/api/v1', v1);
 
   if (withAliases) {

@@ -11,12 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { seedProductivityDb } from './prod-fixtures.js';
 import { createApp } from '../src/app.js';
-import { getDb } from '../src/config/database.js';
+import db from '../src/db.js';
 
 let app, tokens, tmpDir;
 beforeEach(async () => {
   seedProductivityDb();
-  const dbh = getDb();
+  const dbh = db;
   const hash = bcrypt.hashSync('password123', 10);
   dbh.prepare("UPDATE users SET password_hash=? WHERE email IN ('su@wipms.com','st@wipms.com','bm@wipms.com')").run(hash);
   // seed a rack so BIN import can reference it
@@ -89,12 +89,12 @@ describe('TASK 005C — Excel Import', () => {
   });
 
   it('3. preview does NOT commit (no DB write)', async () => {
-    const before = getDb().prepare('SELECT COUNT(*) c FROM bins').get().c;
+    const before = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
     const f = await makeXlsx([{ rack_code: 'RK1', bin_code: 'B1', description: 'ok' }], ['rack_code', 'bin_code', 'description']);
     const r = await upload('bin', f, tokens.su);
     expect(r.status).toBe(200);
     expect(r.body.data.valid).toBe(1);
-    const after = getDb().prepare('SELECT COUNT(*) c FROM bins').get().c;
+    const after = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
     expect(after).toBe(before); // preview committed nothing
   });
 
@@ -126,11 +126,11 @@ describe('TASK 005C — Excel Import', () => {
     const f = await makeXlsx([{ rack_code: 'RK1', bin_code: 'C1', description: 'ok' }], ['rack_code', 'bin_code', 'description']);
     const pv = await upload('bin', f, tokens.su);
     const jobId = pv.body.data.jobId;
-    const before = getDb().prepare('SELECT COUNT(*) c FROM bins').get().c;
+    const before = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
     const cf = await request(app).post('/api/v1/import/bin/confirm').set(...Object.entries(A(tokens.su))[0]).send({ jobId });
     expect(cf.status).toBe(201);
     expect(cf.body.data.imported).toBe(1);
-    const after = getDb().prepare('SELECT COUNT(*) c FROM bins').get().c;
+    const after = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
     expect(after).toBe(before + 1);
   });
 
@@ -145,10 +145,10 @@ describe('TASK 005C — Excel Import', () => {
     const f = await makeXlsx([{ rack_code: 'RK1', bin_code: 'H1', description: 'ok' }], ['rack_code', 'bin_code', 'description']);
     const pv = await upload('bin', f, tokens.su);
     await request(app).post('/api/v1/import/bin/confirm').set(...Object.entries(A(tokens.su))[0]).send({ jobId: pv.body.data.jobId });
-    const jobs = getDb().prepare("SELECT * FROM import_jobs WHERE import_type='bin'").all();
+    const jobs = db.prepare("SELECT * FROM import_jobs WHERE import_type='bin'").all();
     expect(jobs.length).toBeGreaterThanOrEqual(1);
     expect(jobs[0].status).toBe('COMPLETED');
-    const errs = getDb().prepare('SELECT COUNT(*) c FROM import_errors WHERE import_job_id=?').get(jobs[0].id).c;
+    const errs = db.prepare('SELECT COUNT(*) c FROM import_errors WHERE import_job_id=?').get(jobs[0].id).c;
     expect(typeof errs).toBe('number');
   });
 
@@ -156,7 +156,7 @@ describe('TASK 005C — Excel Import', () => {
     const f = await makeXlsx([{ rack_code: 'RK1', bin_code: 'AUD', description: 'ok' }], ['rack_code', 'bin_code', 'description']);
     const pv = await upload('bin', f, tokens.su);
     const cf = await request(app).post('/api/v1/import/bin/confirm').set(...Object.entries(A(tokens.su))[0]).send({ jobId: pv.body.data.jobId });
-    const logs = getDb().prepare("SELECT * FROM audit_logs WHERE action='IMPORT_CONFIRM' AND table_name='import_jobs'").all();
+    const logs = db.prepare("SELECT * FROM audit_logs WHERE action='IMPORT_CONFIRM' AND table_name='import_jobs'").all();
     expect(logs.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -167,10 +167,10 @@ describe('TASK 005C — Excel Import', () => {
       ['rack_code', 'bin_code', 'description'],
     );
     const pv = await upload('bin', f, tokens.su);
-    const before = getDb().prepare('SELECT COUNT(*) c FROM bins').get().c;
+    const before = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
     const cf = await request(app).post('/api/v1/import/bin/confirm').set(...Object.entries(A(tokens.su))[0]).send({ jobId: pv.body.data.jobId });
     expect(cf.status).toBe(400);
-    const after = getDb().prepare('SELECT COUNT(*) c FROM bins').get().c;
+    const after = db.prepare('SELECT COUNT(*) c FROM bins').get().c;
     expect(after).toBe(before); // rollback / block => zero rows
   });
 
@@ -180,7 +180,7 @@ describe('TASK 005C — Excel Import', () => {
     expect(pv.body.data.valid).toBe(1);
     const cf = await request(app).post('/api/v1/import/item/confirm').set(...Object.entries(A(tokens.su))[0]).send({ jobId: pv.body.data.jobId });
     expect(cf.status).toBe(201);
-    expect(getDb().prepare("SELECT COUNT(*) c FROM items WHERE sku='SKU1'").get().c).toBe(1);
+    expect(db.prepare("SELECT COUNT(*) c FROM items WHERE sku='SKU1'").get().c).toBe(1);
   });
 
   it('13. cycle_count import writes productivity_transactions (not tickets)', async () => {
@@ -192,6 +192,6 @@ describe('TASK 005C — Excel Import', () => {
     expect(pv.body.data.valid).toBe(1);
     const cf = await request(app).post('/api/v1/import/cycle-count/confirm').set(...Object.entries(A(tokens.su))[0]).send({ jobId: pv.body.data.jobId });
     expect(cf.status).toBe(201);
-    expect(getDb().prepare("SELECT COUNT(*) c FROM productivity_transactions WHERE source_type='IMPORT'").get().c).toBe(1);
+    expect(db.prepare("SELECT COUNT(*) c FROM productivity_transactions WHERE source_type='IMPORT'").get().c).toBe(1);
   });
 });

@@ -1,7 +1,6 @@
-
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import db from './db.js';
+import { getDb } from './config/database.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'wipms_dev_secret_change_me';
 const TOKEN_EXPIRE = '12h';
@@ -15,24 +14,24 @@ export function verifyPassword(p, h) { return bcrypt.compareSync(p, h); }
 
 // Permission cache
 const permCache = new Map();
-function getPerms(roleId) {
+async function getPerms(roleId) {
   if (permCache.has(roleId)) return permCache.get(roleId);
-  const rows = db.prepare(`SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?`).all(roleId);
+  const rows = await getDb().all(`SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?`, [roleId]);
   const set = new Set(rows.map(r => r.code));
   permCache.set(roleId, set);
   return set;
 }
 
-export function authMiddleware(req, res, next) {
+export async function authMiddleware(req, res, next) {
   const h = req.headers['authorization'] || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!token) return res.status(401).json({ ok: false, msg: 'No token' });
   try {
     const dec = jwt.verify(token, JWT_SECRET);
-    const u = db.prepare('SELECT id,email,full_name,role_id FROM users WHERE id=?').get(dec.uid);
+    const u = await getDb().get('SELECT id,email,full_name,role_id FROM users WHERE id=?', [dec.uid]);
     if (!u) return res.status(401).json({ ok: false, msg: 'User not found' });
     req.user = u;
-    req.perms = getPerms(u.role_id);
+    req.perms = await getPerms(u.role_id);
     next();
   } catch (e) {
     return res.status(401).json({ ok: false, msg: 'Invalid token' });
@@ -49,4 +48,4 @@ export function requirePerm(...codes) {
   };
 }
 
-export function getPermsForRole(roleId) { return Array.from(getPerms(roleId)); }
+export async function getPermsForRole(roleId) { return Array.from(await getPerms(roleId)); }

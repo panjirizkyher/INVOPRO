@@ -43,8 +43,8 @@ router.post(
     importService.preview(mod, req.file.path, req.user)
       .then((preview) => {
         // persist secure server-side path for later confirm
-        getDb().prepare('UPDATE import_jobs SET filename = ? WHERE id = ?').run(req.file.path, preview.jobId);
-        return ok(res, { jobId: preview.jobId, total: preview.total, valid: preview.valid, invalid: preview.invalid, errors: preview.errors });
+        return getDb().run('UPDATE import_jobs SET filename = ? WHERE id = ?', [req.file.path, preview.jobId])
+          .then(() => ok(res, { jobId: preview.jobId, total: preview.total, valid: preview.valid, invalid: preview.invalid, errors: preview.errors }));
       })
       .catch((e) => { removeUploadedFile(req.file); next(e); });
   },
@@ -64,7 +64,7 @@ router.post('/:module/confirm', requirePerm(PERM.bin, PERM.item, PERM['daily-rep
 router.get('/:module/jobs', requirePerm(PERM.bin, PERM.item, PERM['daily-report'], PERM['cycle-count']), asyncHandler(async (req, res) => {
   const mod = req.params.module;
   if (!PERM[mod]) throw new ValidationError(`Modul import tidak dikenal: ${mod}`, { code: 'UNKNOWN_MODULE' });
-  const jobs = getDb().prepare('SELECT * FROM import_jobs WHERE import_type = ? ORDER BY created_at DESC LIMIT 50').all(TYPE[mod]);
+  const jobs = await getDb().all('SELECT * FROM import_jobs WHERE import_type = ? ORDER BY created_at DESC LIMIT 50', [TYPE[mod]]);
   return ok(res, jobs);
 }));
 

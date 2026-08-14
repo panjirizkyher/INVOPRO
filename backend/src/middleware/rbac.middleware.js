@@ -11,10 +11,10 @@ import { AuthorizationError, AuthenticationError } from '../utils/errors.js';
 const TTL_MS = 60_000;
 const cache = new Map(); // roleId -> { codes: Set, expires: number }
 
-export function getPermissions(roleId) {
+export async function getPermissions(roleId) {
   const hit = cache.get(roleId);
   if (hit && hit.expires > Date.now()) return hit.codes;
-  const codes = new Set(userRepo.listPermissionCodes(roleId));
+  const codes = new Set(await userRepo.listPermissionCodes(roleId));
   cache.set(roleId, { codes, expires: Date.now() + TTL_MS });
   return codes;
 }
@@ -25,9 +25,9 @@ export function invalidatePermissionCache(roleId = null) {
   else cache.delete(roleId);
 }
 
-export function hasPermission(user, code) {
+export async function hasPermission(user, code) {
   if (!user) return false;
-  return getPermissions(user.role_id).has(code);
+  return (await getPermissions(user.role_id)).has(code);
 }
 
 /**
@@ -35,20 +35,24 @@ export function hasPermission(user, code) {
  * Fail-closed: unknown or missing permission means denial.
  */
 export function requirePerm(...codes) {
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     if (!req.user) {
       return next(new AuthenticationError('Belum terautentikasi.', 'UNAUTHENTICATED'));
     }
-    const granted = getPermissions(req.user.role_id);
-    const allowed = codes.some((c) => granted.has(c));
-    if (!allowed) {
-      return next(
-        new AuthorizationError('Anda tidak memiliki akses untuk tindakan ini.', {
-          required: codes,
-        })
-      );
+    try {
+      const granted = await getPermissions(req.user.role_id);
+      const allowed = codes.some((c) => granted.has(c));
+      if (!allowed) {
+        return next(
+          new AuthorizationError('Anda tidak memiliki akses untuk tindakan ini.', {
+            required: codes,
+          })
+        );
+      }
+      return next();
+    } catch (e) {
+      return next(e);
     }
-    return next();
   };
 }
 
