@@ -5,3 +5,17 @@ dist
 *.db-shm
 uploads
 .env
+
+# --- scratch / debug artifacts (never commit) ---
+nul
+_dbg*.mjs
+pg_*verify*.mjs
+pg_*test*.mjs
+_fixture_run.mjs
+_verify_seed.mjs
+debug_insert.js
+_fx/
+test-tmp-*/
+
+# --- reference-only clone (Lovable watermark, do not commit) ---
+ware-hero-clone/
