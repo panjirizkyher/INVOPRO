@@ -12,8 +12,10 @@ type Template = {
 };
 
 // Gate H: Templates are dynamic. The UI is DATA-DRIVEN — no per-template page,
-// no hardcoded 'PICKBIN'/'CYCLE_COUNT' branching in the frontend. New templates
-// are created purely via config (mapping / validation / rule) through the API.
+// no hardcoded 'PICKBIN'/'CYCLE_COUNT' branching in the frontend.
+// Import flow (PRD §K): pilih template → upload Excel → preview (normalized +
+// errors) → confirm process → result summary (rows/valid/invalid/processed/
+// skipped/tickets/transactions/points).
 export default function TemplatesView() {
   const { hasPerm } = useAuth();
   const { t } = useI18n();
@@ -27,7 +29,9 @@ export default function TemplatesView() {
   });
   const [sel, setSel] = useState<Template | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<any>(null);
   const [processResult, setProcessResult] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     try { setTemplates(await api.listTemplates()); } catch (e: any) { setErr(e?.message); }
@@ -47,12 +51,22 @@ export default function TemplatesView() {
       setShowCreate(false); await load();
     } catch (e: any) { setErr(e?.message); }
   }
-  async function process() {
+
+  async function doPreview() {
     if (!sel || !file) return;
+    setErr(null); setPreview(null); setProcessResult(null); setBusy(true);
     try {
-      const r = await api.processTemplate(sel.id, file);
-      setProcessResult(r);
-    } catch (e: any) { setErr(e?.message); }
+      setPreview(await api.previewTemplate(sel.id, file));
+    } catch (e: any) { setErr(e?.message); } finally { setBusy(false); }
+  }
+
+  async function doProcess() {
+    if (!sel || !file) return;
+    setErr(null); setBusy(true);
+    try {
+      setProcessResult(await api.processTemplate(sel.id, file));
+      setPreview(null);
+    } catch (e: any) { setErr(e?.message); } finally { setBusy(false); }
   }
 
   if (!hasPerm('template:view')) return <p className="err">Tidak ada akses template.</p>;
@@ -93,7 +107,7 @@ export default function TemplatesView() {
                   </span>
                 </td>
                 <td className="px-4 py-2.5 text-right">
-                  <Button size="sm" variant="outline" onClick={() => setSel(tp)}>Select</Button>
+                  <Button size="sm" variant="outline" onClick={() => { setSel(tp); setPreview(null); setProcessResult(null); setFile(null); }}>Select</Button>
                 </td>
               </tr>
             ))}
@@ -145,11 +159,100 @@ export default function TemplatesView() {
       )}
 
       {sel && (
-        <div className="panel space-y-3 p-5">
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Process: {sel.code}</h3>
-          <Input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-          <Button onClick={process} disabled={!file}>Upload &amp; Process</Button>
-          {processResult && <pre className="max-h-60 overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{JSON.stringify(processResult, null, 2).slice(0, 500)}</pre>}
+        <div className="panel space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Import: {sel.code}</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">{sel.name} · {sel.source_shape}</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => { setSel(null); setPreview(null); setProcessResult(null); setFile(null); }}>Tutup</Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Input type="file" className="max-w-md" onChange={(e) => { setFile(e.target.files?.[0] || null); setPreview(null); setProcessResult(null); }} />
+            <Button variant="outline" onClick={doPreview} disabled={!file || busy}>{busy ? '...' : 'Preview'}</Button>
+            <Button onClick={doProcess} disabled={!file || busy || !preview}>{busy ? '...' : 'Confirm & Process'}</Button>
+          </div>
+
+          {preview && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <Stat label="Total rows" value={preview.totalRows} />
+                <Stat label="Valid" value={preview.valid} tone="emerald" />
+                <Stat label="Invalid" value={preview.invalid} tone={preview.invalid > 0 ? 'rose' : undefined} />
+              </div>
+              {preview.rows?.length > 0 && (
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b bg-muted/50 text-left uppercase tracking-wider text-muted-foreground">
+                        {Object.keys(preview.rows[0]).filter((k) => k !== 'metrics').slice(0, 8).map((k) => <th key={k} className="px-3 py-2 font-semibold">{k}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.rows.slice(0, 8).map((r: any, i: number) => (
+                        <tr key={i} className="border-b last:border-0">
+                          {Object.keys(preview.rows[0]).filter((k) => k !== 'metrics').slice(0, 8).map((k) => (
+                            <td key={k} className="max-w-[160px] truncate px-3 py-1.5">{String(r[k] ?? '—')}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {preview.rows.length > 8 && <p className="px-3 py-2 text-[11px] text-muted-foreground">+ {preview.rows.length - 8} baris lainnya…</p>}
+                </div>
+              )}
+              {preview.errors?.length > 0 && (
+                <div className="rounded-md border border-rose-200 bg-rose-50 p-3">
+                  <p className="mb-1 text-xs font-bold uppercase tracking-wide text-rose-600">Errors</p>
+                  {preview.errors.slice(0, 5).map((e: any, i: number) => (
+                    <p key={i} className="text-[11px] text-rose-700">row {e.row}: {Array.isArray(e.errors) ? e.errors.join('; ') : e.errors}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {processResult && (
+            <ResultSummary r={processResult} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
+  const c = tone === 'emerald' ? 'text-emerald-600' : tone === 'rose' ? 'text-rose-600' : 'text-foreground';
+  return (
+    <div className="rounded-md border bg-muted/40 px-3 py-1.5">
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}: </span>
+      <span className={`font-bold ${c}`}>{value}</span>
+    </div>
+  );
+}
+
+function ResultSummary({ r }: { r: any }) {
+  const points = (r.produced || []).filter((p: any) => p.points != null).reduce((s: number, p: any) => s + Number(p.points), 0);
+  const tickets = (r.produced || []).filter((p: any) => p.ticketId).length;
+  const errCount = Array.isArray(r.errors) ? r.errors.length : 0;
+  const skipCount = Array.isArray(r.skipped) ? r.skipped.length : 0;
+  return (
+    <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-4">
+      <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Hasil Proses</p>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <Stat label="Processed" value={r.processed ?? 0} tone="emerald" />
+        <Stat label="Tickets dibuat" value={tickets} />
+        <Stat label="Skipped" value={skipCount} />
+        <Stat label="Errors" value={errCount} tone={errCount > 0 ? 'rose' : undefined} />
+        <Stat label="Poin" value={points} tone="emerald" />
+      </div>
+      {r.import_batch_id != null && (
+        <p className="text-[11px] text-muted-foreground">Import batch #{r.import_batch_id} — traceable dari KPI → transaction → batch → file</p>
+      )}
+      {r.errors?.length > 0 && (
+        <div className="max-h-40 overflow-auto rounded-md bg-rose-50 p-2 text-[11px] text-rose-700">
+          {r.errors.slice(0, 5).map((e: any, i: number) => <p key={i}>row {e.row}: {Array.isArray(e.errors) ? e.errors.join('; ') : e.errors}</p>)}
         </div>
       )}
     </div>

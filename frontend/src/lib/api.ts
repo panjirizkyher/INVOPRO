@@ -175,6 +175,11 @@ export const api = {
     fd.append('file', file);
     return request<any>(`/templates/${id}/process`, { method: 'POST', body: fd });
   },
+  previewTemplate: (id: number | string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<any>(`/templates/${id}/preview`, { method: 'POST', body: fd });
+  },
 
   // ---- Reference data for filters / create form (real master-data endpoints) ----
   listWarehouses: () => request<any[]>('/master-data/warehouse'),
