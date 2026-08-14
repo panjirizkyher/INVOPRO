@@ -36,6 +36,7 @@ import LeaderboardView from './components/leaderboard/LeaderboardView';
 import ReportsView from './components/reports/ReportsView';
 import TeamView from './components/team/TeamView';
 import TemplatesView from './components/templates/TemplatesView';
+import SettingsView from './components/settings/SettingsView';
 import { useRoute, normalizeInitialRoute } from './router';
 
 type RouteKey =
@@ -149,7 +150,7 @@ function Shell() {
       case 'export': return <ExportButtons />;
       case 'team': return <TeamView />;
       case 'templates': return <TemplatesView />;
-      case 'settings': return <div className="panel mx-auto max-w-3xl p-5">Settings</div>;
+      case 'settings': return <SettingsView />;
       default: return <Dashboard />;
     }
   };

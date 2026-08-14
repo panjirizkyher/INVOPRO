@@ -25,10 +25,11 @@ vi.stubGlobal('fetch', (url: string, init: any = {}) => {
   if (url.endsWith('/tickets') && method === 'POST') return json({ success: true, data: { id: 2, ticket_no: 'WIP-2' } });
   if (/\/tickets\/\d+\/claim$/.test(url) && method === 'POST') return json({ success: true, data: { id: 1 } });
   if (/\/tickets\/\d+\/images$/.test(url) && method === 'POST') return json({ success: true, data: { id: 5, file_path: 'uuid.png' } });
-  if (url.endsWith('/warehouses')) return json({ success: true, data: [{ id: 1, code: 'WH-JKT', name: 'Jakarta' }] });
-  if (url.endsWith('/areas')) return json({ success: true, data: [{ id: 1, code: 'A1', name: 'Area A', warehouse_id: 1 }] });
-  if (url.endsWith('/task-types')) return json({ success: true, data: [{ id: 12, name: 'Putaway' }] });
-  if (url.endsWith('/priorities')) return json({ success: true, data: [{ id: 2, name: 'Medium' }] });
+  if (url.includes('/master-data/warehouse')) return json({ success: true, data: [{ id: 1, code: 'WH-JKT', name: 'Jakarta' }] });
+  if (url.includes('/master-data/area')) return json({ success: true, data: [{ id: 1, code: 'A1', name: 'Area A', warehouse_id: 1 }] });
+  if (url.includes('/master-data/task_type')) return json({ success: true, data: [{ id: 12, name: 'Putaway' }] });
+  if (url.includes('/master-data/priority')) return json({ success: true, data: [{ id: 2, name: 'Medium' }] });
+  if (url.includes('/master-data/status')) return json({ success: true, data: [{ id: 1, name: 'Open' }] });
   if (url.endsWith('/users')) return json({ success: true, data: [{ id: 1, full_name: 'Panji' }] });
   if (url.includes('/tickets')) return json({ success: true, data: [{ id: 1, ticket_no: 'WIP-1', description: 'do thing', status_name: 'Open', priority_name: 'High', pic_name: null, task_type_name: 'Putaway', warehouse_name: 'WH-JKT', status_id: 1, pic_id: null, is_overdue: 0, created_at: '2026-08-12' }] });
   return json({ success: true, data: {} });
@@ -56,9 +57,9 @@ describe('TicketsView (visual-foundation rebuild)', () => {
   it('loads reference data for filters (warehouses/task-types/priorities/users)', async () => {
     lsStub.setItem('wipms_token', 'TK');
     renderView();
-    await waitFor(() => expect(calls.some((c) => c.url.includes('/warehouses'))).toBeTruthy());
-    await waitFor(() => expect(calls.some((c) => c.url.includes('/task-types'))).toBeTruthy());
-    await waitFor(() => expect(calls.some((c) => c.url.includes('/priorities'))).toBeTruthy());
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/master-data/warehouse'))).toBeTruthy());
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/master-data/task_type'))).toBeTruthy());
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/master-data/priority'))).toBeTruthy());
     await waitFor(() => expect(calls.some((c) => c.url.includes('/users'))).toBeTruthy());
   });
 

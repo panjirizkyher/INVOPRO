@@ -108,8 +108,18 @@ async function seed() {
   await def('master_priorities', ['Low','Medium','High','Critical']);
   await def('master_report_types', ['Cycle Count','Stock Opname','Mark Out','Relocation','Bin Creation','Bin Deletion','Investigation','Adjustment','Lainnya']);
   await def('master_status', ['Open','Claimed','Process','Done']);
-  const whExists = await db.get("SELECT id FROM warehouses WHERE code = 'WH01'");
-  if (!whExists) await insertIgnore('INSERT INTO warehouses (name,code,location) VALUES (?,?,?)', ['Warehouse Pusat','WH01','Jakarta']);
+  // Warehouses — real INVOPRO locations (idempotent by code)
+  const whList = [
+    ['320 Main DC', 'WH01', 'Main DC'],
+    ['323 Reverse', 'WH02', 'Reverse'],
+    ['337 Ecommerce', 'WH03', 'Ecommerce'],
+    ['379 Reverse Ecom', 'WH04', 'Reverse Ecom'],
+  ];
+  for (const [name, code, loc] of whList) {
+    const ex = await db.get('SELECT id FROM warehouses WHERE code = ?', [code]);
+    if (ex) await db.run('UPDATE warehouses SET name=?, location=? WHERE id=?', [name, loc, ex.id]);
+    else await insertIgnore('INSERT INTO warehouses (name,code,location) VALUES (?,?,?)', [name, code, loc]);
+  }
 
   // KPI rules default
   const now = nowIso();

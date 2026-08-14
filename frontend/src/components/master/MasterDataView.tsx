@@ -1,24 +1,53 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
 
+// P-6/P-2: Master Data — all PRD §44 resources, dynamic columns from data.
+// Read-only browsing + create (admin). Deletion is soft (backend).
 const RESOURCES = [
-  { key: 'bin', label: 'Bin', cols: ['bin_code', 'description', 'rack_id'] },
-  { key: 'item', label: 'Item', cols: ['sku', 'name', 'uom', 'description'] },
+  { key: 'warehouse', label: 'Warehouse' },
+  { key: 'area', label: 'Area' },
+  { key: 'zone', label: 'Zone' },
+  { key: 'rack', label: 'Rack' },
+  { key: 'bin', label: 'Bin' },
+  { key: 'item', label: 'Item' },
+  { key: 'task_type', label: 'Jenis Task' },
+  { key: 'priority', label: 'Prioritas' },
+  { key: 'status', label: 'Status' },
+  { key: 'report_type', label: 'Tipe Report' },
+  { key: 'department', label: 'Departemen' },
+  { key: 'sla', label: 'SLA' },
 ];
 
+const HIDDEN = ['id', 'deleted_at', 'is_active', 'created_at', 'updated_at'];
+const LABEL: Record<string, string> = {
+  name: 'Nama', code: 'Kode', description: 'Deskripsi', sku: 'SKU', uom: 'UOM',
+  bin_code: 'Kode BIN', warehouse_id: 'Warehouse', area_id: 'Area', zone_id: 'Zone',
+  rack_id: 'Rack', task_type_id: 'Jenis Task', minutes: 'Menit', level: 'Level',
+  color: 'Warna', category: 'Kategori', default_unit: 'Unit Default', display_order: 'Urutan',
+  location: 'Lokasi', requires_quantity: 'Butuh Qty', allows_custom_name: 'Custom Nama',
+  order_seq: 'Urutan', department_id: 'Departemen',
+};
+
 export default function MasterDataView() {
-  const [resource, setResource] = useState(RESOURCES[0].key);
+  const { t } = useI18n();
+  const [resource, setResource] = useState('warehouse');
   const [rows, setRows] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.listMaster(resource, { perPage: 200 });
-      // backend returns { data, total }; some endpoints return array directly
-      setRows(Array.isArray(res) ? res : res.data ?? []);
+      const res = await api.listMaster(resource, { perPage: 200, active: 'all' });
+      setRows(Array.isArray(res) ? res : (res as any)?.data ?? []);
     } catch (e: any) {
       setError(e?.message || 'Gagal memuat data');
     } finally {
@@ -27,53 +56,102 @@ export default function MasterDataView() {
   };
 
   useEffect(() => {
+    setRows([]); setShowCreate(false); setForm({});
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resource]);
 
-  const remove = async (id: number) => {
-    if (!confirm('Hapus baris ini?')) return;
+  const cols = useCols(rows);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
     try {
-      await api.deleteMaster(resource, id);
-      load();
-    } catch (e: any) {
-      setError(e?.message || 'Gagal hapus');
+      const body: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(form)) {
+        if (v === '') continue;
+        body[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+      }
+      await api.createMaster(resource, body);
+      setShowCreate(false); setForm({});
+      await load();
+    } catch (e2: any) {
+      setError(e2?.message || 'Gagal menyimpan');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const cols = RESOURCES.find((r) => r.key === resource)!.cols;
-
   return (
-    <section>
-      <h2>Master Data</h2>
-      <div className="toolbar">
-        <select value={resource} onChange={(e) => setResource(e.target.value)}>
-          {RESOURCES.map((r) => (
-            <option key={r.key} value={r.key}>{r.label}</option>
-          ))}
-        </select>
-        <button onClick={load}>Refresh</button>
-      </div>
-      {error && <p className="err">{error}</p>}
-      {loading ? <p>Memuat...</p> : (
-        <table>
+    <div className="mx-auto max-w-7xl space-y-6">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+        <div>
+          <h2 className="text-xl font-extrabold tracking-tight">{t('master.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('master.sub')}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            className="h-9 w-48 rounded-md border border-input bg-background px-3 text-sm"
+            value={resource}
+            onChange={(e) => setResource(e.target.value)}
+          >
+            {RESOURCES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </select>
+          <Button variant="outline" onClick={load} disabled={loading}>{loading ? '...' : 'Refresh'}</Button>
+          <Button onClick={() => setShowCreate((v) => !v)}>+ Tambah</Button>
+        </div>
+      </header>
+
+      {error && <p className="text-sm text-destructive">{error}</p>}
+
+      {showCreate && (
+        <div className="panel space-y-4 p-5">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Tambah {RESOURCES.find((r) => r.key === resource)?.label}</h3>
+          <form onSubmit={create} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {cols.map((c) => (
+              <div key={c} className="space-y-1">
+                <Label htmlFor={`m-${c}`}>{LABEL[c] || c}</Label>
+                <Input id={`m-${c}`} value={form[c] || ''} onChange={(e) => setForm((f) => ({ ...f, [c]: e.target.value }))} placeholder={LABEL[c] || c} />
+              </div>
+            ))}
+            {cols.length === 0 && <p className="text-sm text-muted-foreground">Belum ada data untuk menentukan kolom.</p>}
+            <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-3">
+              <Button type="submit" disabled={saving}>{saving ? '...' : 'Simpan'}</Button>
+              <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>{t('common.cancel')}</Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className="panel overflow-x-auto">
+        <table className="w-full text-sm">
           <thead>
-            <tr>
-              {cols.map((c) => <th key={c}>{c}</th>)}
-              <th></th>
+            <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+              <th className="px-4 py-3 font-semibold">ID</th>
+              {cols.map((c) => <th key={c} className="px-4 py-3 font-semibold">{LABEL[c] || c}</th>)}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id}>
-                {cols.map((c) => <td key={c}>{String(row[c] ?? '')}</td>)}
-                <td><button className="danger" onClick={() => remove(row.id)}>Hapus</button></td>
+              <tr key={row.id} className="border-b last:border-0">
+                <td className="num px-4 py-2.5 text-muted-foreground">{row.id}</td>
+                {cols.map((c) => <td key={c} className="px-4 py-2.5">{String(row[c] ?? '—')}</td>)}
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={cols.length + 1}>Kosong</td></tr>}
+            {rows.length === 0 && (
+              <tr><td colSpan={cols.length + 1} className="px-4 py-10 text-center text-muted-foreground">{t('dash.noData')}</td></tr>
+            )}
           </tbody>
         </table>
-      )}
-    </section>
+      </div>
+    </div>
   );
+}
+
+/** Derive visible columns from the first row (skip id/audit columns). */
+function useCols(rows: any[]): string[] {
+  if (!rows.length) return ['name'];
+  const first = rows[0];
+  return Object.keys(first).filter((k) => !HIDDEN.includes(k));
 }

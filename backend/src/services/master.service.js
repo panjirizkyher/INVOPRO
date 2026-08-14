@@ -18,7 +18,8 @@ const PERM = {
 
 export async function list(resource, query, _user) {
   if (!masterRepo.isKnownResource(resource)) throw new ValidationError(`Resource tidak dikenal: ${resource}`);
-  return masterRepo.list(resource, query);
+  const { warehouse_id, ...rest } = query || {};
+  return masterRepo.list(resource, { ...rest, fk: warehouse_id ? { warehouse_id } : {} });
 }
 
 export async function get(resource, id, _user) {

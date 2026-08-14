@@ -167,15 +167,15 @@ export const api = {
     return request<any>(`/templates/${id}/process`, { method: 'POST', body: fd });
   },
 
-  // ---- Reference data for filters / create form (real WIPMS endpoints) ----
-  listWarehouses: () => request<any[]>('/warehouses'),
+  // ---- Reference data for filters / create form (real master-data endpoints) ----
+  listWarehouses: () => request<any[]>('/master-data/warehouse'),
   listAreas: (warehouseId?: number | string) => {
-    const qs = warehouseId ? `?warehouse_id=${warehouseId}` : '';
-    return request<any[]>('/areas' + qs);
+    const qs = warehouseId ? `&warehouse_id=${warehouseId}` : '';
+    return request<any[]>('/master-data/area' + qs);
   },
-  listTaskTypes: () => request<any[]>('/task-types'),
-  listPriorities: () => request<any[]>('/priorities'),
-  listStatuses: () => request<any[]>('/statuses'),
+  listTaskTypes: () => request<any[]>('/master-data/task_type'),
+  listPriorities: () => request<any[]>('/master-data/priority'),
+  listStatuses: () => request<any[]>('/master-data/status'),
 
   // ---- Team / Users (RBAC management) ----
   listUsers: (params: Record<string, string | number> = {}) => {

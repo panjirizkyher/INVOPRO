@@ -45,7 +45,7 @@ function cfg(resource) {
 }
 
 /** Build a WHERE clause for search/active filtering. Returns { clause, params }. */
-function buildWhere(c, { search, active } = {}) {
+function buildWhere(c, { search, active, fk = {} } = {}) {
   const where = [];
   const params = [];
   if (SOFT_DELETE_TABLES.has(c.table)) {
@@ -59,6 +59,14 @@ function buildWhere(c, { search, active } = {}) {
       where.push('is_active = 1');
     }
   }
+  // Generic FK filter: e.g. area?warehouse_id=1. Only allow columns that are
+  // declared as FK for this resource (fail-closed, never raw user input).
+  for (const [col, ref] of Object.entries(c.fk || {})) {
+    if (fk[col] !== undefined && fk[col] !== null && fk[col] !== '') {
+      where.push(`${col} = ?`);
+      params.push(Number(fk[col]));
+    }
+  }
   if (search && c.searchable.length) {
     const like = c.searchable.map((col) => `${col} LIKE ?`).join(' OR ');
     where.push(`(${like})`);
@@ -67,11 +75,11 @@ function buildWhere(c, { search, active } = {}) {
   return { clause: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
 }
 
-export async function list(resource, { page = 1, perPage = 20, search = '', sort = 'id', order = 'ASC', active = '' } = {}) {
+export async function list(resource, { page = 1, perPage = 20, search = '', sort = 'id', order = 'ASC', active = '', fk = {} } = {}) {
   const c = cfg(resource);
   const sortCol = c.sortable.includes(sort) ? sort : 'id';
   const sortDir = order === 'DESC' ? 'DESC' : 'ASC';
-  const { clause, params } = buildWhere(c, { search, active });
+  const { clause, params } = buildWhere(c, { search, active, fk });
   const db = getDb();
   const total = (await db.get(`SELECT COUNT(*) AS c FROM ${c.table} ${clause}`, params)).c;
   const rows = await db.all(`SELECT * FROM ${c.table} ${clause} ORDER BY ${sortCol} ${sortDir} LIMIT ? OFFSET ?`,
