@@ -38,7 +38,7 @@ export default function ProductivityView() {
 
   useEffect(() => { load(); }, [load]);
 
-  if (!hasPerm('kpi:view')) return <p className="panel p-4 text-sm text-destructive">Tidak ada akses produktivitas.</p>;
+  if (!hasPerm('kpi:view_own', 'kpi:view_team', 'kpi:view_all', 'productivity:view')) return <p className="panel p-4 text-sm text-destructive">Tidak ada akses produktivitas.</p>;
   if (loading) return <div className="flex h-40 items-center justify-center text-muted-foreground">Memuat…</div>;
   if (err) return <div className="panel p-4 text-sm text-destructive">{err}</div>;
 

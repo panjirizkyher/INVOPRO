@@ -129,7 +129,10 @@ export const api = {
     const qs = new URLSearchParams(params).toString();
     return request<any>(`/kpi/summary${qs ? `?${qs}` : ''}`);
   },
-  kpiSummary: () => request<any>('/kpi/summary'),
+  kpiSummary: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<any>(`/kpi/summary${qs ? `?${qs}` : ''}`);
+  },
   kpiMe: (params: Record<string, string> = {}) => {
     const qs = new URLSearchParams(params).toString();
     return request<any>(`/kpi/me${qs ? `?${qs}` : ''}`);

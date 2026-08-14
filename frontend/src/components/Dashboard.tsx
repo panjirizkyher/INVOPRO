@@ -30,7 +30,7 @@ export default function Dashboard() {
     let alive = true;
     setLoading(true);
     Promise.all<any[]>([
-      api.kpiSummary().catch(() => null),
+      api.kpiSummary(PERIOD).catch(() => null),
       hasPerm('kpi:view_all') ? api.kpiLeaderboard(PERIOD).catch(() => ({ data: { board: [] } })) : Promise.resolve({ data: { board: [] } }),
       api.kpiHistory(PERIOD).catch(() => []),
     ])

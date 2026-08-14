@@ -27,8 +27,9 @@ const db = getDb();
 // ---------------------------------------------------------------------------
 // Template CRUD
 // ---------------------------------------------------------------------------
-export async function listTemplates() {
-  return db.all('SELECT * FROM productivity_templates ORDER BY code');
+export async function listTemplates({ includeInactive = false } = {}) {
+  if (includeInactive) return db.all('SELECT * FROM productivity_templates ORDER BY code');
+  return db.all('SELECT * FROM productivity_templates WHERE is_active = 1 ORDER BY code');
 }
 
 export async function getTemplateByCode(code) {
