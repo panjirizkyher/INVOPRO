@@ -16,6 +16,8 @@ router.put('/:id/mappings', validateId, requirePerm('template:update'), ctrl.set
 router.put('/:id/validations', validateId, requirePerm('template:update'), ctrl.setValidations);
 router.post('/:id/process', validateId, requirePerm('template:process'),
   upload.single('file'), ctrl.process);
+router.post('/:id/preview', validateId, requirePerm('template:process'),
+  upload.single('file'), ctrl.preview);
 
 function validateId(req, res, next) {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ success: false, error: 'Invalid id' });

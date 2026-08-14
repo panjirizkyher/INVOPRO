@@ -26,4 +26,11 @@ export const process = asyncHandler(async (req, res) => {
   ok(res, result);
 });
 
-export default { list, getOne, create, update, setActive, setMappings, setValidations, process };
+export const preview = asyncHandler(async (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, error: 'File wajib diupload' });
+  const buffer = await fs.promises.readFile(req.file.path);
+  const result = await svc.previewExcel(req.params.id, buffer, req.user.id);
+  ok(res, result);
+});
+
+export default { list, getOne, create, update, setActive, setMappings, setValidations, process, preview };

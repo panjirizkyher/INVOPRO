@@ -66,10 +66,11 @@ export async function insert(data) {
   const ts = nowIso();
   const id = await db.insert(
     `INSERT INTO tickets
-       (ticket_no, description, reporter_id, reporter_name, warehouse_id, area_id,
-        task_type_id, priority_id, status_id, sla_minutes, quantity, unit,
-        created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      (ticket_no, description, reporter_id, reporter_name, warehouse_id, area_id,
+       task_type_id, priority_id, status_id, sla_minutes, quantity, unit,
+       source_template_id, source_row,
+       created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       data.ticket_no,
       data.description,
@@ -83,6 +84,8 @@ export async function insert(data) {
       data.sla_minutes ?? null,
       data.quantity ?? null,
       data.unit ?? null,
+      data.source_template_id ?? null,
+      data.source_row ?? null,
       ts,
       ts,
     ]

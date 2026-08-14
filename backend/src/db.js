@@ -92,6 +92,11 @@ CREATE TABLE IF NOT EXISTS tickets (
   quantity REAL,
   unit TEXT,
   is_overdue INTEGER DEFAULT 0,
+  -- TEMPLATE ENGINE (PRD §I): source provenance for dedup — ticket must not
+  -- be re-created when the same Excel row is re-imported (replace dozens of
+  -- times per day). source_template_id + source_row = SOURCE_KEY.
+  source_template_id INTEGER,
+  source_row INTEGER,
   FOREIGN KEY (reporter_id) REFERENCES users(id),
   FOREIGN KEY (department_id) REFERENCES master_departments(id),
   FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
@@ -310,16 +315,52 @@ CREATE TABLE IF NOT EXISTS productivity_transactions (
   calculated_at TEXT DEFAULT (datetime('now')),
   recalculated_at TEXT,
   is_void INTEGER DEFAULT 0,
+  source_file TEXT,
+  source_row INTEGER,
+  file_hash TEXT,
+  template_id INTEGER,
+  template_version INTEGER,
+  import_batch_id INTEGER,
+  employee_ref TEXT,
+  sku TEXT,
+  bin_code TEXT,
+  metadata_json TEXT,
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (rule_id) REFERENCES productivity_rules(id),
   FOREIGN KEY (ticket_id) REFERENCES tickets(id),
-  UNIQUE (source_type, source_id, is_void)
+  UNIQUE (source_type, source_id, file_hash, is_void)
 );
 CREATE INDEX IF NOT EXISTS idx_prod_tx_user_period ON productivity_transactions(user_id, period_date);
 CREATE INDEX IF NOT EXISTS idx_prod_tx_tasktype ON productivity_transactions(task_type_id);
 CREATE INDEX IF NOT EXISTS idx_prod_tx_period ON productivity_transactions(period_date);
 CREATE INDEX IF NOT EXISTS idx_prod_tx_wh_period ON productivity_transactions(warehouse_id, period_date);
 `);
+
+// ---- TEMPLATE ENGINE G6: file-hash idempotency + template metadata (2026-08-14) ----
+addColumnIfMissing('productivity_transactions', 'source_file', `ALTER TABLE productivity_transactions ADD COLUMN source_file TEXT`);
+addColumnIfMissing('productivity_transactions', 'source_row', `ALTER TABLE productivity_transactions ADD COLUMN source_row INTEGER`);
+addColumnIfMissing('productivity_transactions', 'file_hash', `ALTER TABLE productivity_transactions ADD COLUMN file_hash TEXT`);
+addColumnIfMissing('productivity_transactions', 'template_id', `ALTER TABLE productivity_transactions ADD COLUMN template_id INTEGER`);
+addColumnIfMissing('productivity_transactions', 'template_version', `ALTER TABLE productivity_transactions ADD COLUMN template_version INTEGER`);
+addColumnIfMissing('productivity_transactions', 'import_batch_id', `ALTER TABLE productivity_transactions ADD COLUMN import_batch_id INTEGER`);
+addColumnIfMissing('productivity_transactions', 'employee_ref', `ALTER TABLE productivity_transactions ADD COLUMN employee_ref TEXT`);
+addColumnIfMissing('productivity_transactions', 'sku', `ALTER TABLE productivity_transactions ADD COLUMN sku TEXT`);
+addColumnIfMissing('productivity_transactions', 'bin_code', `ALTER TABLE productivity_transactions ADD COLUMN bin_code TEXT`);
+addColumnIfMissing('productivity_transactions', 'metadata_json', `ALTER TABLE productivity_transactions ADD COLUMN metadata_json TEXT`);
+// ---- TEMPLATE ENGINE: import batch metadata (PRD §6) ----
+addColumnIfMissing('import_jobs', 'template_id', `ALTER TABLE import_jobs ADD COLUMN template_id INTEGER`);
+addColumnIfMissing('import_jobs', 'valid_rows', `ALTER TABLE import_jobs ADD COLUMN valid_rows INTEGER DEFAULT 0`);
+addColumnIfMissing('import_jobs', 'invalid_rows', `ALTER TABLE import_jobs ADD COLUMN invalid_rows INTEGER DEFAULT 0`);
+addColumnIfMissing('import_jobs', 'processed_rows', `ALTER TABLE import_jobs ADD COLUMN processed_rows INTEGER DEFAULT 0`);
+addColumnIfMissing('import_jobs', 'skipped_rows', `ALTER TABLE import_jobs ADD COLUMN skipped_rows INTEGER DEFAULT 0`);
+addColumnIfMissing('import_jobs', 'error_rows', `ALTER TABLE import_jobs ADD COLUMN error_rows INTEGER DEFAULT 0`);
+addColumnIfMissing('import_jobs', 'storage_policy', `ALTER TABLE import_jobs ADD COLUMN storage_policy TEXT`);
+addColumnIfMissing('import_jobs', 'file_hash', `ALTER TABLE import_jobs ADD COLUMN file_hash TEXT`);
+addColumnIfMissing('import_jobs', 'completed_at', `ALTER TABLE import_jobs ADD COLUMN completed_at TEXT`);
+// ---- TEMPLATE ENGINE: ticket source provenance (PRD §I dedup SOURCE_KEY) ----
+addColumnIfMissing('tickets', 'source_template_id', `ALTER TABLE tickets ADD COLUMN source_template_id INTEGER`);
+addColumnIfMissing('tickets', 'source_row', `ALTER TABLE tickets ADD COLUMN source_row INTEGER`);
+addColumnIfMissing('import_jobs', 'dedup_strategy', `ALTER TABLE import_jobs ADD COLUMN dedup_strategy TEXT`);
 
 export default db;
 export { DB_PATH };

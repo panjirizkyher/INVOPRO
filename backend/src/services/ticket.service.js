@@ -139,6 +139,9 @@ export async function createTicket(user, payload, ip = null) {
     sla_minutes: slaMinutes,
     quantity,
     unit,
+    // TEMPLATE ENGINE provenance (PRD §I) — passed through for dedup
+    source_template_id: payload.source_template_id ?? null,
+    source_row: payload.source_row ?? null,
   });
 
   await ticketRepo.insertHistory({
