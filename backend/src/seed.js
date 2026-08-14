@@ -121,6 +121,16 @@ async function seed() {
     else await insertIgnore('INSERT INTO warehouses (name,code,location) VALUES (?,?,?)', [name, code, loc]);
   }
 
+  // Areas — real INVOPRO areas for the main DC (idempotent by code)
+  const wh01 = await db.get("SELECT id FROM warehouses WHERE code='WH01'");
+  if (wh01) {
+    for (const [name, code] of [['ALKES', 'ALKES'], ['PHARMACY', 'PHARMACY'], ['MAIN DC', 'MAIN_DC'], ['WHB', 'WHB'], ['WHA', 'WHA']]) {
+      const ex = await db.get('SELECT id FROM areas WHERE code = ?', [code]);
+      if (ex) await db.run('UPDATE areas SET name=?, warehouse_id=? WHERE id=?', [name, wh01.id, ex.id]);
+      else await insertIgnore('INSERT INTO areas (warehouse_id, name, code) VALUES (?,?,?)', [wh01.id, name, code]);
+    }
+  }
+
   // KPI rules default
   const now = nowIso();
   const suRow = await db.get("SELECT id FROM users WHERE email='admin@wipms.com'");

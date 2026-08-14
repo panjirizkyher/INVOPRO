@@ -18,8 +18,13 @@ const PERM = {
 
 export async function list(resource, query, _user) {
   if (!masterRepo.isKnownResource(resource)) throw new ValidationError(`Resource tidak dikenal: ${resource}`);
-  const { warehouse_id, ...rest } = query || {};
-  return masterRepo.list(resource, { ...rest, fk: warehouse_id ? { warehouse_id } : {} });
+  const { warehouse_id, area_id, zone_id, rack_id, ...rest } = query || {};
+  const fk = {};
+  if (warehouse_id) fk.warehouse_id = warehouse_id;
+  if (area_id) fk.area_id = area_id;
+  if (zone_id) fk.zone_id = zone_id;
+  if (rack_id) fk.rack_id = rack_id;
+  return masterRepo.list(resource, { ...rest, fk });
 }
 
 export async function get(resource, id, _user) {

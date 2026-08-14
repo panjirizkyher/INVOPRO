@@ -11,6 +11,10 @@ export const list = asyncHandler(async (req, res) => {
     sort: req.query.sort || 'id',
     order: req.query.order === 'DESC' ? 'DESC' : 'ASC',
     active: req.query.active || '',
+    // passthrough FK filters (e.g. area?warehouse_id=1) — validated in repo
+    warehouse_id: req.query.warehouse_id,
+    area_id: req.query.area_id,
+    zone_id: req.query.zone_id,
   }, req.user);
   return ok(res, result.rows, pageMeta(result.page, result.perPage, result.total));
 });

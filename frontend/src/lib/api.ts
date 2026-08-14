@@ -170,7 +170,7 @@ export const api = {
   // ---- Reference data for filters / create form (real master-data endpoints) ----
   listWarehouses: () => request<any[]>('/master-data/warehouse'),
   listAreas: (warehouseId?: number | string) => {
-    const qs = warehouseId ? `&warehouse_id=${warehouseId}` : '';
+    const qs = warehouseId ? `?warehouse_id=${warehouseId}` : '';
     return request<any[]>('/master-data/area' + qs);
   },
   listTaskTypes: () => request<any[]>('/master-data/task_type'),
