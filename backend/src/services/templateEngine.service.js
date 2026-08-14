@@ -416,6 +416,9 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
           if (val && Number.isNaN(new Date(val).getTime())) rowErrors.push(v.message || `${fld} tanggal tidak valid`);
           break;
         case 'EMPLOYEE_EXISTS': {
+          // auto_create_users menangani pembuatan user dari nama — jangan
+          // tolak row hanya karena user belum terdaftar (PRD §16).
+          if (cfg.auto_create_users) break;
           const uid = await resolveEmployee(val);
           if (!uid && v.severity === 'ERROR') rowErrors.push(v.message || `Employee "${val}" tidak ditemukan`);
           break;

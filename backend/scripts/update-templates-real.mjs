@@ -128,24 +128,19 @@ await setTemplate('CYCLE_COUNT', {
   }),
 });
 await setMappings('CYCLE_COUNT', [
-  { excel_column: 'ID', wipms_field: 'source_id', transform: 'number', required: 1 },
-  { excel_column: 'Warehouse', wipms_field: 'warehouse_code', required: 0 },
-  { excel_column: 'WO number', wipms_field: 'wo_number', required: 0 },
-  { excel_column: 'Task num', wipms_field: 'task_number', required: 0 },
-  { excel_column: 'Status', wipms_field: 'status', required: 0 },
-  { excel_column: 'Approval Status', wipms_field: 'approval_status', required: 0 },
-  { excel_column: 'Task type', wipms_field: 'task_type', required: 0 },
-  { excel_column: 'Article Code', wipms_field: 'sku', required: 0 },
-  { excel_column: 'Article name', wipms_field: 'article_name', required: 0 },
-  { excel_column: 'Actual cfm. Qty.', wipms_field: 'qty_confirmed', transform: 'number', required: 0 },
-  { excel_column: 'Actual Loss/Gain Amount', wipms_field: 'quantity', transform: 'number', required: 0 },
-  // Kolom Founder (kolom 54 di file asli) = user yang mengerjakan cycle count.
-  // KPI dihitung PER FOUNDER (contoh: FARHAN ZUHAENI = 32). User auto-create
-  // dari nama founder bila belum terdaftar (config auto_create_users).
+  // Mapping VERIFIED dari DB localhost (sudah teruji: KPI per founder bekerja).
+  // Hanya kolom yang dipakai engine: employee (Founder), sku, bin, warehouse,
+  // quantity (Loss/Gain Amount), date (Confirmation time).
   { excel_column: 'Founder', wipms_field: 'employee', required: 1 },
+  { excel_column: 'Article Code', wipms_field: 'sku', required: 0 },
+  { excel_column: 'Source bin code', wipms_field: 'bin', required: 0 },
+  { excel_column: 'Warehouse', wipms_field: 'warehouse', transform: 'number', required: 0 },
+  { excel_column: 'Actual Loss/Gain Amount', wipms_field: 'quantity', transform: 'number', required: 0 },
+  { excel_column: 'Confirmation time', wipms_field: 'date', transform: 'date', required: 0 },
 ]);
 await setValidations('CYCLE_COUNT', [
-  { rule_type: 'REQUIRED', params_json: { field: 'source_id' }, severity: 'ERROR' },
+  { rule_type: 'REQUIRED', params_json: JSON.stringify({ field: 'employee' }), severity: 'ERROR' },
+  { rule_type: 'EMPLOYEE_EXISTS', params_json: JSON.stringify({ field: 'employee' }), severity: 'ERROR' },
 ]);
 
 // ---------------------------------------------------------------- MARKOUT (matrix)
