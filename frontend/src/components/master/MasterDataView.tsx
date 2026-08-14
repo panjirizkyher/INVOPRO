@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import ConfigPanel from './ConfigPanel';
+import SlaRulesPanel from './SlaRulesPanel';
 
 // P-6/P-2: Master Data — all PRD §44 resources, dynamic columns from data.
 // Read-only browsing + create (admin). Deletion is soft (backend).
@@ -108,6 +109,8 @@ export default function MasterDataView() {
 
       {resource === '__config' ? (
         <ConfigPanel />
+      ) : resource === 'sla' ? (
+        <SlaRulesPanel />
       ) : (
         <>
       {error && <p className="text-sm text-destructive">{error}</p>}
