@@ -237,16 +237,31 @@ function ResultSummary({ r }: { r: any }) {
   const tickets = (r.produced || []).filter((p: any) => p.ticketId).length;
   const errCount = Array.isArray(r.errors) ? r.errors.length : 0;
   const skipCount = Array.isArray(r.skipped) ? r.skipped.length : 0;
+  // breakdown per skip reason (filtered vs duplicate vs ticket_exists)
+  const reasons: Record<string, number> = {};
+  for (const s of r.skipped || []) reasons[s.reason || 'other'] = (reasons[s.reason || 'other'] || 0) + 1;
+  const existingTickets = reasons.ticket_exists || 0;
   return (
     <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-4">
       <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Hasil Proses</p>
       <div className="flex flex-wrap gap-2 text-xs">
         <Stat label="Processed" value={r.processed ?? 0} tone="emerald" />
         <Stat label="Tickets dibuat" value={tickets} />
+        <Stat label="Tiket sudah ada" value={existingTickets} />
         <Stat label="Skipped" value={skipCount} />
         <Stat label="Errors" value={errCount} tone={errCount > 0 ? 'rose' : undefined} />
         <Stat label="Poin" value={points} tone="emerald" />
       </div>
+      {existingTickets > 0 && (
+        <p className="text-[11px] font-medium text-emerald-700">
+          ✅ {existingTickets} ticket sudah dibuat dari import sebelumnya (dedup SOURCE_KEY) — tidak dibuat duplikat. Lihat menu Ticket → Tugas Tersedia.
+        </p>
+      )}
+      {reasons.filtered > 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          {reasons.filtered} baris difilter (tidak memenuhi kondisi template, mis. Pick bin sudah terisi).
+        </p>
+      )}
       {r.import_batch_id != null && (
         <p className="text-[11px] text-muted-foreground">Import batch #{r.import_batch_id} — traceable dari KPI → transaction → batch → file</p>
       )}

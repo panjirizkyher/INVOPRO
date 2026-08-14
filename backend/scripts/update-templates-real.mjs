@@ -67,7 +67,8 @@ await setTemplate('PICKBIN', {
   creates_ticket: 1,
   status_filter: null,
   config_json: JSON.stringify({
-    ticket_description: 'Pickbin task (lokasi kosong)',
+    // Deskripsi ticket menampilkan lokasi BIN (storage type) + artikel (Panji)
+    ticket_description: 'Pickbin task: {article_name} ({sku}) — Lokasi BIN: {storage_type}, Container: {container_code}, Qty: {received_qty} {unit}',
     priority_id: 2,
     // G1: PRIMARY CONDITION — only rows where Pick bin is blank are candidates
     row_filter: [{ field: 'Pick bin', op: 'blank' }],

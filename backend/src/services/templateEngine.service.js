@@ -461,10 +461,13 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
       // warehouse resolved from id/code/name with configured default fallback
       // (excel WH codes like "HNB" are context; default_warehouse_id decides)
       const whId = await resolveWarehouse(norm.warehouse, cfg);
+      // description with {field} placeholders substituted from normalized row
+      const descTemplate = cfg.ticket_description || `Task dari template ${tpl.code}`;
+      const description = descTemplate.replace(/\{(\w+)\}/g, (m, k) => (norm[k] !== undefined && norm[k] !== null ? String(norm[k]) : ''));
       const ticket = await ticketService.createTicket(
         { id: userId, role_id: 1, username: 'importer', full_name: norm.employee || 'Importer' },
         {
-          description: cfg.ticket_description || `Task dari template ${tpl.code}: ${norm.sku || norm.bin || ''}`,
+          description,
           task_type_id: taskTypeId,
           priority_id: cfg.priority_id || 2,
           warehouse_id: whId,
