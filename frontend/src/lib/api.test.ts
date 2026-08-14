@@ -57,6 +57,28 @@ describe('api client', () => {
     expect(api.exportUrl('cycle-count')).toContain('/export/cycle-count');
   });
 
+  it('me returns user with permissions[]', async () => {
+    fetchMock.mockResolvedValue(mockJson(200, { success: true, data: { id: 1, email: 'a@b.c', role: 'admin', permissions: ['ticket:view_all', 'template:view'] } }));
+    const u = await api.me();
+    expect(u.permissions).toContain('ticket:view_all');
+    expect(fetchMock.mock.calls[0][0]).toContain('/auth/me');
+  });
+
+  it('401 triggers registered unauthorized handler', async () => {
+    const handler = vi.fn();
+    const { setUnauthorizedHandler } = await import('./api');
+    setUnauthorizedHandler(handler);
+    fetchMock.mockResolvedValue(mockJson(401, { success: false, error: { code: 'UNAUTHORIZED', message: 'expired' } }));
+    await expect(api.me()).rejects.toBeInstanceOf(ApiError);
+    expect(handler).toHaveBeenCalled();
+    setUnauthorizedHandler(null);
+  });
+
+  it('logout posts to /auth/logout', async () => {
+    fetchMock.mockResolvedValue(mockJson(200, { success: true, data: { success: true } }));
+    await api.logout();
+    expect(fetchMock.mock.calls[0][0]).toContain('/auth/logout');
+  });
   it('clearToken removes token', () => {
     setToken('X');
     expect(getToken()).toBe('X');

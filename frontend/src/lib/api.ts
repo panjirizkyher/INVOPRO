@@ -2,6 +2,9 @@
  * WIPMS frontend API client.
  * Talks to the layered backend at /api/v1. All methods are typed and throw
  * ApiError on non-2xx so callers can show errors. Token stored in localStorage.
+ *
+ * PHASE 4: every Supabase call is REMOVED. The backend REST API + PostgreSQL
+ * is the single source of truth. No business logic lives here — only transport.
  */
 
 export const API_BASE =
@@ -36,6 +39,12 @@ export function clearToken() {
   if (ls) ls.removeItem(TOKEN_KEY);
 }
 
+// global 401 handler (set by AuthContext) — lets the app force logout on expiry
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const token = getToken();
@@ -47,6 +56,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const data = isJson ? await res.json() : null;
 
   if (!res.ok) {
+    if (res.status === 401 && onUnauthorized) onUnauthorized();
     const errBody = data?.error;
     throw new ApiError(
       errBody?.message || `Request failed: ${res.status}`,
@@ -61,22 +71,128 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export interface LoginResult {
   token: string;
-  user: { id: number; email: string; role?: string };
+  user: { id: number; email: string; role?: string; permissions?: string[] };
+}
+export interface AuthUser {
+  id: number;
+  email: string;
+  full_name?: string;
+  role?: string;
+  role_id?: number;
+  permissions?: string[];
 }
 
 export const api = {
+  // ---- Auth (replaces supabase.auth) ----
   login: (email: string, password: string) =>
-    request<LoginResult>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
+    request<LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => request<{ success: boolean }>('/auth/logout', { method: 'POST' }),
+  me: () => request<AuthUser>('/auth/me'),
+
+  // ---- Tickets ----
+  listTickets: (params: Record<string, string | number> = {}) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return request<{ data: any[]; total: number }>(`/tickets${qs ? `?${qs}` : ''}`);
+  },
+  getTicket: (id: number | string) => request<any>(`/tickets/${id}`),
+  createTicket: (body: Record<string, unknown>) =>
+    request<any>('/tickets', { method: 'POST', body: JSON.stringify(body) }),
+  updateTicket: (id: number | string, body: Record<string, unknown>) =>
+    request<any>(`/tickets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  claimTicket: (id: number | string) => request<any>(`/tickets/${id}/claim`, { method: 'POST' }),
+  completeTicket: (id: number | string) => request<any>(`/tickets/${id}/complete`, { method: 'POST' }),
+  assignTicket: (id: number | string, userId: number) =>
+    request<any>(`/tickets/${id}/assign`, { method: 'POST', body: JSON.stringify({ assignedTo: userId }) }),
+  commentTicket: (id: number | string, text: string) =>
+    request<any>(`/tickets/${id}/comments`, { method: 'POST', body: JSON.stringify({ message: text }) }),
+  uploadTicketImage: (id: number | string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<any>(`/tickets/${id}/images`, { method: 'POST', body: fd });
+  },
+  // Serves a previously-uploaded ticket image. Backend now exposes uploaded
+  // attachment files under /uploads/<uuid-filename> (see server.js static mount).
+  // `filePath` is the UUID filename stored in ticket_images.file_path.
+  ticketImageUrl: (_id: number | string, filePath: string) =>
+    `${API_BASE.replace('/api/v1', '')}/uploads/${filePath}`,
+
+  // ---- KPI / Dashboard (all computed server-side) ----
+  // NOTE: backend has no /kpi/dashboard; the team dashboard aggregate lives at
+  // /kpi/summary (period_type/period_key + team metrics + top board). Aliased here.
+  kpiDashboard: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<any>(`/kpi/summary${qs ? `?${qs}` : ''}`);
+  },
+  kpiSummary: () => request<any>('/kpi/summary'),
+  kpiMe: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<any>(`/kpi/me${qs ? `?${qs}` : ''}`);
+  },
+  kpiHistory: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<any[]>(`/kpi/history${qs ? `?${qs}` : ''}`);
+  },
+  kpiLeaderboard: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<any>(`/kpi/leaderboard${qs ? `?${qs}` : ''}`);
+  },
+
+  // ---- Productivity ----
+  productivityTransactions: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<{ data: any[]; total: number }>(`/productivity/transactions${qs ? `?${qs}` : ''}`);
+  },
+  productivityByTaskType: () => request<any[]>('/productivity/by-task-type'),
+  productivityLeaderboard: (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request<any[]>(`/productivity/leaderboard${qs ? `?${qs}` : ''}`);
+  },
+
+  // ---- Templates (dynamic — UI is data-driven, no per-template page) ----
+  listTemplates: () => request<any[]>('/templates'),
+  getTemplate: (id: number | string) => request<any>(`/templates/${id}`),
+  createTemplate: (body: Record<string, unknown>) =>
+    request<any>('/templates', { method: 'POST', body: JSON.stringify(body) }),
+  updateTemplate: (id: number | string, body: Record<string, unknown>) =>
+    request<any>(`/templates/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  activateTemplate: (id: number | string, active: boolean) =>
+    request<any>(`/templates/${id}/active`, { method: 'PUT', body: JSON.stringify({ is_active: active ? 1 : 0 }) }),
+  setTemplateMappings: (id: number | string, mappings: any[]) =>
+    request<any>(`/templates/${id}/mappings`, { method: 'PUT', body: JSON.stringify({ mappings }) }),
+  setTemplateValidations: (id: number | string, validations: any[]) =>
+    request<any>(`/templates/${id}/validations`, { method: 'PUT', body: JSON.stringify({ validations }) }),
+  processTemplate: (id: number | string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<any>(`/templates/${id}/process`, { method: 'POST', body: fd });
+  },
+
+  // ---- Reference data for filters / create form (real WIPMS endpoints) ----
+  listWarehouses: () => request<any[]>('/warehouses'),
+  listAreas: (warehouseId?: number | string) => {
+    const qs = warehouseId ? `?warehouse_id=${warehouseId}` : '';
+    return request<any[]>('/areas' + qs);
+  },
+  listTaskTypes: () => request<any[]>('/task-types'),
+  listPriorities: () => request<any[]>('/priorities'),
+  listStatuses: () => request<any[]>('/statuses'),
+
+  // ---- Team / Users (RBAC management) ----
+  listUsers: (params: Record<string, string | number> = {}) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return request<any[]>('/users' + (qs ? `?${qs}` : ''));
+  },
+  createUser: (body: Record<string, unknown>) =>
+    request<any>('/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id: number | string, body: Record<string, unknown>) =>
+    request<any>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  setUserRole: (id: number | string, roleId: number) =>
+    request<any>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ roleId }) }),
 
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<{ data: any[]; total: number }>(
-      `/master-data/${resource}${qs ? `?${qs}` : ''}`,
-    );
+    return request<{ data: any[]; total: number }>(`/master-data/${resource}${qs ? `?${qs}` : ''}`);
   },
   createMaster: (resource: string, body: Record<string, unknown>) =>
     request<any>(`/master-data/${resource}`, { method: 'POST', body: JSON.stringify(body) }),
@@ -99,10 +215,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ jobId }),
     }),
-  importHistory: (module: string) =>
-    request<any[]>(`/import/${module}/jobs`),
+  importHistory: (module: string) => request<any[]>(`/import/${module}/jobs`),
 
-  // ---- Export ----
+  // ---- Export (real file from PG) ----
   exportUrl: (module: string, params: Record<string, string> = {}) => {
     const qs = new URLSearchParams(params).toString();
     return `${API_BASE}/export/${module}${qs ? `?${qs}` : ''}`;
