@@ -20,6 +20,8 @@ router.get('/rules', requirePerm('kpi:configure'), ctrl.listRules);
 // configure (Super User / Admin)
 router.post('/rules', requirePerm('kpi:configure'), ctrl.createRule);
 router.put('/rules/:id', validate(idParamSchema, 'params'), requirePerm('kpi:configure'), ctrl.updateRule);
+// PUT /kpi/targets — batch KPI target configuration (PRD: setting target KPI)
+router.put('/targets', requirePerm('kpi:configure'), ctrl.updateTargets);
 router.post('/recalculate', requirePerm('kpi:configure'), ctrl.recalculate);
 
 export default router;

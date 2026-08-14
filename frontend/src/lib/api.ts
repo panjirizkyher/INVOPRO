@@ -219,6 +219,11 @@ export const api = {
   getSettings: () => request<Record<string, unknown>>('/settings'),
   updateSettings: (body: Record<string, unknown>) =>
     request<Record<string, unknown>>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  // ---- KPI targets (batch config) ----
+  getKpiTargets: () => request<any>('/kpi/summary?period_type=MONTHLY'),
+  updateKpiTargets: (body: Record<string, number>) =>
+    request<any>('/kpi/targets', { method: 'PUT', body: JSON.stringify(body) }),
+  listKpiRules: () => request<any[]>('/kpi/rules'),
   // ---- Admin (go-live data reset) ----
   resetData: (scope: 'transactions' | 'full', confirm: string) =>
     request<any>('/admin/reset', { method: 'POST', body: JSON.stringify({ scope, confirm }) }),

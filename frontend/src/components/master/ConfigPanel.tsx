@@ -15,11 +15,21 @@ export default function ConfigPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // KPI targets (dari kpi_rules — target poin/completion/SLA/waktu/dll)
+  const [targets, setTargets] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
       const s = await api.getSettings();
       setSettings(s || {});
+      // load current target values from active KPI rules
+      const rules = await api.listKpiRules();
+      const t: Record<string, string> = {};
+      for (const m of ['PRODUCTIVITY_POINTS', 'COMPLETION_RATE', 'SLA_ACHIEVEMENT', 'AVERAGE_COMPLETION_TIME', 'COMPLETED_TASKS', 'QUANTITY_COMPLETED']) {
+        const r = (rules || []).filter((x: any) => x.metric === m && Number(x.is_active) === 1).sort((a: any, b: any) => (a.id < b.id ? 1 : -1))[0];
+        if (r && r.target_value != null) t[m] = String(r.target_value);
+      }
+      setTargets(t);
     } catch (e: any) {
       setErr(e?.message || 'Gagal memuat konfigurasi');
     }
@@ -53,6 +63,23 @@ export default function ConfigPanel() {
 
   const num = (k: string) => settings[k] ?? '';
 
+  const saveTargets = async () => {
+    setErr(null); setMsg(null); setBusy(true);
+    try {
+      const body: Record<string, number> = {};
+      for (const m of Object.keys(targets)) {
+        const v = Number(targets[m]);
+        if (Number.isFinite(v) && v > 0) body[m] = v;
+      }
+      await api.updateKpiTargets(body);
+      setMsg('Target KPI disimpan.');
+      setTimeout(() => setMsg(null), 2500);
+      await load();
+    } catch (e: any) {
+      setErr(e?.message || 'Gagal menyimpan target KPI');
+    } finally { setBusy(false); }
+  };
+
   return (
     <div className="space-y-6">
       {err && <p className="text-sm text-destructive">{err}</p>}
@@ -83,6 +110,41 @@ export default function ConfigPanel() {
           </div>
         </div>
         <Button onClick={saveKpi} disabled={busy}>{busy ? '...' : t('common.save')}</Button>
+      </div>
+
+      {/* 1b. TARGET KPI */}
+      <div className="panel space-y-4 p-5">
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Target KPI</h3>
+          <p className="text-xs text-muted-foreground">Target yang ditampilkan di Dashboard &amp; Produktivitas (per periode bulanan, berlaku semua user)</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-pts">Poin Produktivitas</Label>
+            <Input id="tg-pts" type="number" step="any" value={targets.PRODUCTIVITY_POINTS ?? ''} onChange={(e) => setTargets((p) => ({ ...p, PRODUCTIVITY_POINTS: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-cr">Completion Rate (%)</Label>
+            <Input id="tg-cr" type="number" step="any" value={targets.COMPLETION_RATE ?? ''} onChange={(e) => setTargets((p) => ({ ...p, COMPLETION_RATE: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-sla">SLA Achievement (%)</Label>
+            <Input id="tg-sla" type="number" step="any" value={targets.SLA_ACHIEVEMENT ?? ''} onChange={(e) => setTargets((p) => ({ ...p, SLA_ACHIEVEMENT: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-time">Rata-rata Waktu (detik)</Label>
+            <Input id="tg-time" type="number" step="any" value={targets.AVERAGE_COMPLETION_TIME ?? ''} onChange={(e) => setTargets((p) => ({ ...p, AVERAGE_COMPLETION_TIME: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-done">Completed Tasks</Label>
+            <Input id="tg-done" type="number" step="any" value={targets.COMPLETED_TASKS ?? ''} onChange={(e) => setTargets((p) => ({ ...p, COMPLETED_TASKS: e.target.value }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tg-qty">Quantity</Label>
+            <Input id="tg-qty" type="number" step="any" value={targets.QUANTITY_COMPLETED ?? ''} onChange={(e) => setTargets((p) => ({ ...p, QUANTITY_COMPLETED: e.target.value }))} />
+          </div>
+        </div>
+        <Button onClick={saveTargets} disabled={busy}>{busy ? '...' : t('common.save')}</Button>
       </div>
 
       {/* 2. SLA PER PRIORITAS */}

@@ -103,4 +103,12 @@ export const recalculate = asyncHandler(async (req, res) => {
   res.json({ success: true, data: result });
 });
 
-export default { getMe, getUser, getTeam, getLeaderboard, getSummary, getHistory, listRules, createRule, updateRule, recalculate };
+// PUT /api/v1/kpi/targets — batch update KPI target values (versioned rules).
+// body: { PRODUCTIVITY_POINTS: 500, COMPLETION_RATE: 95, SLA_ACHIEVEMENT: 90,
+//         AVERAGE_COMPLETION_TIME: 3600, COMPLETED_TASKS: 40, QUANTITY_COMPLETED: 1000 }
+export const updateTargets = asyncHandler(async (req, res) => {
+  const result = await kpiService.updateTargets(req.body || {}, req.user);
+  res.json({ success: true, data: result });
+});
+
+export default { getMe, getUser, getTeam, getLeaderboard, getSummary, getHistory, listRules, createRule, updateRule, recalculate, updateTargets };

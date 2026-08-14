@@ -12,6 +12,8 @@
  */
 import { getDb, transaction } from '../config/database.js';
 import kpiRepo from '../repositories/kpi.repository.js';
+import { insertAudit } from '../repositories/audit.repository.js';
+import { ValidationError } from '../utils/errors.js';
 
 const WIB_OFFSET_HOURS = 7;
 
@@ -279,7 +281,49 @@ export async function recalculate(periodType = 'MONTHLY', periodKey = null) {
 
 function round1(n) { return n == null ? null : Math.round(n * 10) / 10; }
 
+// TARGET KPI CONFIGURATION (PRD): batch update target_value per metric.
+// Each save creates a NEW active rule version (history preserved; old version
+// auto-deactivated). body: { METRIC: number, ... }.
+const TARGETABLE_METRICS = [
+  'PRODUCTIVITY_POINTS', 'COMPLETION_RATE', 'SLA_ACHIEVEMENT',
+  'AVERAGE_COMPLETION_TIME', 'COMPLETED_TASKS', 'QUANTITY_COMPLETED',
+];
+
+export async function updateTargets(body, user) {
+  const updates = [];
+  for (const metric of TARGETABLE_METRICS) {
+    const raw = body[metric];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val <= 0) {
+      throw new ValidationError(`Target ${metric} harus angka positif.`);
+    }
+    const rule = await kpiRepo.createRuleVersion({
+      name: `Target ${metric}`,
+      code: metric,
+      metric,
+      target_value: val,
+      unit: metric === 'AVERAGE_COMPLETION_TIME' ? 'SECONDS'
+        : metric === 'PRODUCTIVITY_POINTS' ? 'POINTS'
+        : metric === 'QUANTITY_COMPLETED' ? 'COUNT' : 'PERCENT',
+      period_type: 'MONTHLY',
+      scope: 'GLOBAL',
+      effective_from: new Date().toISOString().slice(0, 10),
+    }, user?.id);
+    updates.push({ metric, target_value: val, rule_id: rule.id, version: rule.version });
+  }
+  await insertAudit({
+    userId: user?.id ?? null,
+    action: 'KPI_TARGETS_UPDATED',
+    entity: 'kpi_rules',
+    entityId: null,
+    changes: updates,
+    ip: user?.ip,
+  });
+  return { updated: updates };
+}
+
 export default {
   periodKeyFromTimestamp, resolveKpiRule, gatherFacts, computeForUser, computeTeam,
-  rankPeriod, recalculate, periodWhere,
+  rankPeriod, recalculate, periodWhere, updateTargets,
 };
