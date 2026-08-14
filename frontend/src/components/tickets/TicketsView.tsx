@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Search, Loader2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../lib/i18n';
+import { formatWIB } from '../../lib/format';
 import api from '../../lib/api';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -352,7 +353,7 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
                     <td className="px-4 py-3 text-xs">{x.pic_name ?? t('ticket.unassigned')}</td>
                     <td className="px-4 py-3"><SlaBadge overdue={!!x.is_overdue} /></td>
                     <td className="px-4 py-3 font-mono text-xs tabular-nums">{x.processing_seconds ?? '—'}</td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{x.created_at}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{formatWIB(x.created_at)}</td>
                     {hasPerm('ticket:claim') ? (
                       <td className="px-4 py-3">
                         {x.status_id === 1 && x.pic_id === null ? (

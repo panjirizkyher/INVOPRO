@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { ArrowLeft, MessageSquare, Paperclip, Clock, User, AlertTriangle, CheckCircle2, PlayCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../lib/i18n';
+import { formatWIB } from '../../lib/format';
 import api from '../../lib/api';
 import { Button } from '../ui/button';
 import { Textarea } from '../ui/textarea';
@@ -165,7 +166,7 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
             </div>
             <div>
               <p className="text-xs uppercase tracking-wider text-muted-foreground">{t('ticket.date')}</p>
-              <p className="mt-0.5">{ticket.created_at || '—'}</p>
+              <p className="mt-0.5">{formatWIB(ticket.created_at)}</p>
             </div>
           </div>
         </div>
@@ -176,7 +177,7 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
             {(data?.history || []).map((h: any) => (
               <li key={h.id} className="border-l-2 border-border pl-3">
                 <p className="font-medium">{h.action}</p>
-                <p className="text-xs text-muted-foreground">{h.user_name || ''} · {h.created_at || ''}</p>
+                <p className="text-xs text-muted-foreground">{h.user_name || ''} · {formatWIB(h.created_at)}</p>
               </li>
             ))}
             {(!data?.history || data.history.length === 0) && (
@@ -194,7 +195,7 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
         <div className="space-y-2">
           {(data?.comments || []).map((c: any) => (
             <div key={c.id} className="rounded-md border bg-muted/40 p-3 text-sm">
-              <p className="text-xs text-muted-foreground">{c.user_name} · {c.created_at}</p>
+              <p className="text-xs text-muted-foreground">{c.user_name} · {formatWIB(c.created_at)}</p>
               <p className="mt-1 whitespace-pre-wrap">{c.message}</p>
             </div>
           ))}
