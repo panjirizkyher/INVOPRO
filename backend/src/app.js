@@ -22,6 +22,7 @@ import templateRoutes from './routes/template.routes.js';
 import userRoutes from './routes/user.routes.js';
 import reportRoutes from './routes/report.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
+import adminRoutes from './routes/admin.routes.js';
 
 /**
  * Build the layered API.
@@ -82,6 +83,7 @@ export function createApp({ withAliases = true, withCatchAll = true } = {}) {
   v1.use('/users', userRoutes);
   v1.use('/reports', reportRoutes);
   v1.use('/settings', settingsRoutes);
+  v1.use('/admin', adminRoutes);
   router.use('/api/v1', v1);
 
   if (withAliases) {

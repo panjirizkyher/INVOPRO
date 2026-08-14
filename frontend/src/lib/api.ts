@@ -219,6 +219,9 @@ export const api = {
   getSettings: () => request<Record<string, unknown>>('/settings'),
   updateSettings: (body: Record<string, unknown>) =>
     request<Record<string, unknown>>('/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  // ---- Admin (go-live data reset) ----
+  resetData: (scope: 'transactions' | 'full', confirm: string) =>
+    request<any>('/admin/reset', { method: 'POST', body: JSON.stringify({ scope, confirm }) }),
 
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {
