@@ -164,7 +164,9 @@ export async function resolveKpiRule(metric, periodKey, scope = 'GLOBAL', refId 
     return resolveKpiRule(metric, periodKey, 'GLOBAL', null);
   }
   if (candidates.length === 0) return null;
-  const sorted = candidates.sort((a, b) => (a.effective_from < b.effective_from ? 1 : -1));
+  // Deterministic: latest effective_from wins; tie-break by newest id (version).
+  const sorted = candidates.sort((a, b) =>
+    a.effective_from < b.effective_from ? 1 : a.effective_from > b.effective_from ? -1 : (a.id < b.id ? 1 : -1));
   return sorted[0];
 }
 

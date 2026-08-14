@@ -190,6 +190,16 @@ export const api = {
     request<any>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role_id: roleId }) }),
   listRoles: () => request<any[]>('/users/roles'),
 
+  // ---- P-3 Report Center ----
+  reportSummary: (params: Record<string, string | number> = {}) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return request<any>(`/reports/summary${qs ? `?${qs}` : ''}`);
+  },
+  reportDetail: (params: Record<string, string | number> = {}) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return request<any>(`/reports/detail${qs ? `?${qs}` : ''}`);
+  },
+
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
