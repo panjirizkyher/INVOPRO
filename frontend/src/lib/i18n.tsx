@@ -13,10 +13,22 @@ export type Lang = "id" | "en";
 type Dict = Record<string, { id: string; en: string }>;
 
 export const dict: Dict = {
-  "app.name": { id: "WIPMS", en: "WIPMS" },
+  "app.name": { id: "INVOPRO", en: "INVOPRO" },
   "app.tagline": {
-    id: "Warehouse Inventory Productivity Management System",
-    en: "Warehouse Inventory Productivity Management System",
+    id: "Inventory Productivity & Operations",
+    en: "Inventory Productivity & Operations",
+  },
+  "app.heroTitle": {
+    id: "Setiap pekerjaan tercatat. Setiap menit terukur.",
+    en: "Every task recorded. Every minute measured.",
+  },
+  "app.heroDesc": {
+    id: "Ticketing warehouse, SLA otomatis, dan audit trail untuk tim Inventory.",
+    en: "Warehouse ticketing, automated SLA, and audit trail for the Inventory team.",
+  },
+  "app.fullName": {
+    id: "Warehouse Inventory Productivity & Operations",
+    en: "Warehouse Inventory Productivity & Operations",
   },
 
   "nav.dashboard": { id: "Dashboard", en: "Dashboard" },
@@ -291,6 +303,18 @@ export const dict: Dict = {
   "auth.adminOnly": {
     id: "Pendaftaran ditutup. Hubungi Admin untuk membuat akun.",
     en: "Sign-ups are closed. Contact your Admin to get an account.",
+  },
+  "auth.invalid": {
+    id: "Email atau password salah.",
+    en: "Invalid email or password.",
+  },
+  "auth.resetSoon": {
+    id: "Fitur reset kata sandi tersedia di rilis berikutnya.",
+    en: "Password reset is coming in the next release.",
+  },
+  "auth.googleSoon": {
+    id: "Login Google tersedia di rilis berikutnya — gunakan email & password.",
+    en: "Google sign-in is coming in the next release — use email & password.",
   },
 
   "master.slaPriority": { id: "SLA per Prioritas", en: "SLA per Priority" },

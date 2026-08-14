@@ -1,40 +1,139 @@
 import { useState } from 'react';
+import { Boxes, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../lib/i18n';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
 
 export default function LoginView({ onAuthenticated }: { onAuthenticated?: () => void }) {
   const { login, loading } = useAuth();
-  const [email, setEmail] = useState('su@wipms.com');
-  const [password, setPassword] = useState('password123');
+  const { t } = useI18n();
+  const [mode, setMode] = useState<'signin' | 'forgot'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
+    if (mode === 'forgot') {
+      // Backend reset-password lands in P-2 (auth phase); surface the state honestly.
+      setInfo(t('auth.resetSoon'));
+      return;
+    }
+    setBusy(true);
     try {
       await login(email, password);
       onAuthenticated?.();
     } catch (err: any) {
-      setError(err?.message || 'Login gagal');
+      setError(err?.message || t('auth.invalid'));
+    } finally {
+      setBusy(false);
     }
   };
 
+  const handleGoogle = () => {
+    // Google OAuth lands in P-2 (auth phase); visual only for now.
+    setInfo(t('auth.googleSoon'));
+  };
+
   return (
-    <div className="login flex min-h-screen items-center justify-center">
-      <form onSubmit={submit} className="w-80 space-y-4 rounded-lg border p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">WIPMS Login</h2>
-        <label className="block text-sm">
-          Email
-          <input className="mt-1 w-full rounded border px-2 py-1" value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" />
-        </label>
-        <label className="block text-sm">
-          Password
-          <input className="mt-1 w-full rounded border px-2 py-1" value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Password" />
-        </label>
-        {error && <p className="err text-sm text-destructive">{error}</p>}
-        <button type="submit" disabled={loading} className="w-full rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-60">
-          {loading ? '...' : 'Login'}
-        </button>
-      </form>
+    <div className="grid min-h-screen lg:grid-cols-2">
+      {/* Left hero panel — navy, matches Lovable reference */}
+      <div className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
+        <div className="flex items-center gap-2.5">
+          <div className="grid size-9 place-items-center rounded-md bg-sidebar-primary">
+            <Boxes className="size-5 text-sidebar-primary-foreground" />
+          </div>
+          <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
+        </div>
+        <div>
+          <h2 className="max-w-md text-3xl font-extrabold leading-tight">{t('app.heroTitle')}</h2>
+          <p className="mt-4 max-w-md text-sm opacity-70">{t('app.heroDesc')}</p>
+        </div>
+        <p className="text-xs opacity-50">{t('app.fullName')}</p>
+      </div>
+
+      {/* Right form panel */}
+      <div className="flex items-center justify-center px-4 py-12 sm:px-8">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <div className="grid size-9 place-items-center rounded-md bg-primary">
+              <Boxes className="size-5 text-primary-foreground" />
+            </div>
+            <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
+          </div>
+
+          <h1 className="text-2xl font-extrabold tracking-tight">
+            {mode === 'signin' ? t('auth.welcome') : t('auth.forgot')}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">{t('app.tagline')}</p>
+
+          <Button type="button" variant="outline" className="mt-7 w-full" onClick={handleGoogle} disabled={busy}>
+            {t('auth.google')}
+          </Button>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-xs uppercase tracking-wider text-muted-foreground">{t('auth.or')}</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                maxLength={255}
+                placeholder="Email"
+                required
+              />
+            </div>
+            {mode === 'signin' ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="password">{t('auth.password')}</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  maxLength={72}
+                  placeholder="Password"
+                  required
+                />
+              </div>
+            ) : null}
+
+            {error && <p className="err text-sm text-destructive">{error}</p>}
+            {info && <p className="text-sm text-muted-foreground">{info}</p>}
+
+            <Button type="submit" className="w-full" disabled={busy || loading}>
+              {busy || loading ? <Loader2 className="size-4 animate-spin" /> : null}
+              {mode === 'signin' ? t('auth.signIn') : t('auth.forgot')}
+            </Button>
+          </form>
+
+          <div className="mt-6 space-y-2 text-center text-sm text-muted-foreground">
+            <button
+              type="button"
+              className="font-semibold text-accent hover:underline"
+              onClick={() => { setMode(mode === 'signin' ? 'forgot' : 'signin'); setError(null); setInfo(null); }}
+            >
+              {mode === 'signin' ? t('auth.forgot') : t('auth.signIn')}
+            </button>
+            <p className="text-xs">{t('auth.adminOnly')}</p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

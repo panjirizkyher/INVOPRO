@@ -43,7 +43,7 @@ describe('Phase 4.3 — Auth + Route Guard', () => {
   it('4.3-D direct-URL guard: /#/tickets without token shows Login (not Tickets)', async () => {
     window.location.hash = '#/tickets';
     render(<AuthProvider><App /></AuthProvider>);
-    await waitFor(() => expect(screen.queryByText('WIPMS Login')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByPlaceholderText('Email')).not.toBeNull());
     expect(screen.queryByText('Tickets')).toBeNull();
   });
 
@@ -56,14 +56,14 @@ describe('Phase 4.3 — Auth + Route Guard', () => {
 
   it('4.3-E login → redirect to dashboard, logout → back to login', async () => {
     render(<AuthProvider><App /></AuthProvider>);
-    await waitFor(() => expect(screen.queryByText('WIPMS Login')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByPlaceholderText('Email')).not.toBeNull());
     fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'su@wipms.com' } });
     fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'password123' } });
-    fireEvent.click(screen.getByText('Login'));
+    fireEvent.click(screen.getByText('Masuk'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dashboard' })).not.toBeNull());
     // now logout
     fireEvent.click(screen.getByRole('button', { name: /Keluar/i }));
-    await waitFor(() => expect(screen.queryByText('WIPMS Login')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByPlaceholderText('Email')).not.toBeNull());
     expect(lsStub.getItem('wipms_token')).toBeNull();
   });
 
@@ -71,7 +71,7 @@ describe('Phase 4.3 — Auth + Route Guard', () => {
     seedToken('EXPIRED');
     window.location.hash = '#/dashboard';
     render(<AuthProvider><App /></AuthProvider>);
-    await waitFor(() => expect(screen.queryByText('WIPMS Login')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByPlaceholderText('Email')).not.toBeNull());
     expect(lsStub.getItem('wipms_token')).toBeNull();
   });
 

@@ -96,7 +96,7 @@ function Shell() {
           <Boxes className="size-5 text-sidebar-primary-foreground" />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-extrabold tracking-tight">WIPMS</p>
+          <p className="truncate text-sm font-extrabold tracking-tight">{t('app.name')}</p>
           <p className="truncate text-[10px] uppercase tracking-widest opacity-60">Inventory Ops</p>
         </div>
       </div>
