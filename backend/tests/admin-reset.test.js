@@ -22,8 +22,9 @@ describe('admin reset (data reset for go-live)', () => {
   });
 
   it('transactions scope wipes tickets/transactions/imports but keeps master+users', async () => {
+    const su = await db.get('SELECT id FROM users ORDER BY id LIMIT 1');
     await db.run('INSERT INTO tickets (ticket_no, description, reporter_id, task_type_id, priority_id, status_id) VALUES (?,?,?,?,?,?)',
-      ['RESET-T-1', 'test', 1, 1, 1, 1]);
+      ['RESET-T-1', 'test', su.id, 1, 1, 1]);
     const before = await countAll('tickets', 'productivity_transactions', 'warehouses', 'users', 'settings');
     expect(before.tickets).toBeGreaterThan(0);
 
