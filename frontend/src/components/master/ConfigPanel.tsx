@@ -185,7 +185,10 @@ function SlaRuleRow({ row, saving, onSave }: { row: any; saving: boolean; onSave
 
   return (
     <tr className="border-b last:border-0">
-      <td className="px-5 py-2.5 font-medium">{row.name}</td>
+      <td className="px-5 py-2.5">
+        <p className="font-medium">{row.name}</p>
+        {row.code && <p className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">{row.code}</p>}
+      </td>
       <td className="px-5 py-2.5">
         <Input className="w-28" type="number" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
       </td>

@@ -110,11 +110,12 @@ async function seed() {
   await def('master_status', ['Open','Claimed','Process','Done']);
 
   // SLA per task type (menit) + bobot poin (default_weight) — default operasional
+  // Nilai mengikuti reference Lovable (screenshot Aturan SLA).
   const slaDefaults = [
     ['Tambah BIN', 30, 1], ['Hapus BIN', 30, 1], ['Update BIN', 30, 1],
     ['Relokasi Barang', 240, 2], ['Cycle Count', 1440, 1], ['Stock Opname', 1440, 3],
-    ['Mark Out', 120, 1], ['Investigasi Selisih', 1440, 2], ['Label BIN', 30, 1],
-    ['Update Master', 60, 1], ['Lainnya', 240, 1],
+    ['Mark Out', 120, 0.5], ['Investigasi Selisih', 480, 2], ['Label BIN', 60, 0.5],
+    ['Update Master', 120, 1], ['Lainnya', 240, 1],
   ];
   for (const [ttName, minutes, weight] of slaDefaults) {
     const tt = await db.get('SELECT id FROM master_task_types WHERE name = ?', [ttName]);

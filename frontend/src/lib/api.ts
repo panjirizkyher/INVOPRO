@@ -223,7 +223,7 @@ export const api = {
   createMaster: (resource: string, body: Record<string, unknown>) =>
     request<any>(`/master-data/${resource}`, { method: 'POST', body: JSON.stringify(body) }),
   updateMaster: (resource: string, id: number | string, body: Record<string, unknown>) =>
-    request<any>(`/master-data/${resource}/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    request<any>(`/master-data/${resource}/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteMaster: (resource: string, id: number | string) =>
     request<any>(`/master-data/${resource}/${id}`, { method: 'DELETE' }),
 
