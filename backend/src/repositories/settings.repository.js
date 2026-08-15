@@ -15,10 +15,16 @@ export const SETTING_DEFS = {
   'sla.priority.medium': { type: 'number', default: 120 },
   'sla.priority.high': { type: 'number', default: 60 },
   'sla.priority.critical': { type: 'number', default: 30 },
+  // SLA mulai dihitung: 'created' (saat ticket dibuat) | 'claimed' (saat di-claim)
+  'sla.start_mode': { type: 'string', default: 'created', enum: ['created', 'claimed'] },
 };
 
 export function isKnownKey(key) {
   return Object.hasOwn(SETTING_DEFS, key);
+}
+
+export function getDef(key) {
+  return SETTING_DEFS[key] || null;
 }
 
 export async function getAll() {

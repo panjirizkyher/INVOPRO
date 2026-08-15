@@ -15,9 +15,18 @@ export async function updateSettings(payload, user) {
   for (const [key, value] of Object.entries(payload)) {
     if (!settingsRepo.isKnownKey(key)) continue; // fail-closed
     if (value === undefined || value === null || value === '') continue;
-    const num = Number(value);
-    if (Number.isNaN(num)) throw new ValidationError(`Nilai ${key} harus angka.`);
-    entries.push([key, num]);
+    const def = settingsRepo.getDef(key);
+    if (def?.enum) {
+      // string enum (mis. sla.start_mode: created | claimed)
+      if (!def.enum.includes(String(value))) {
+        throw new ValidationError(`Nilai ${key} harus salah satu dari: ${def.enum.join(', ')}.`);
+      }
+      entries.push([key, String(value)]);
+    } else {
+      const num = Number(value);
+      if (Number.isNaN(num)) throw new ValidationError(`Nilai ${key} harus angka.`);
+      entries.push([key, num]);
+    }
   }
   if (!entries.length) return settingsRepo.getAll();
   const result = await settingsRepo.setMany(entries, user?.id ?? null);

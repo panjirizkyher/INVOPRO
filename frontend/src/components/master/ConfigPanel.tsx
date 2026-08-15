@@ -51,6 +51,7 @@ export default function ConfigPanel() {
         'sla.priority.medium': Number(settings['sla.priority.medium']),
         'sla.priority.high': Number(settings['sla.priority.high']),
         'sla.priority.critical': Number(settings['sla.priority.critical']),
+        'sla.start_mode': settings['sla.start_mode'] || 'created',
       });
       setMsg(t('common.saved'));
       setTimeout(() => setMsg(null), 2500);
@@ -171,6 +172,35 @@ export default function ConfigPanel() {
             <Input id="s-critical" type="number" value={num('sla.priority.critical')} onChange={(e) => setS('sla.priority.critical', e.target.value)} />
           </div>
         </div>
+
+        {/* MODE SLA — kapan hitungan SLA dimulai (Panji) */}
+        <div className="space-y-2 rounded-md border border-border bg-muted/20 p-4">
+          <p className="text-sm font-semibold">Waktu SLA Mulai Dihitung</p>
+          <p className="text-[11px] text-muted-foreground">
+            Pilih kapan hitungan SLA dimulai. Berlaku untuk semua ticket baru.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setS('sla.start_mode', 'created')}
+              className={`rounded-lg border px-3 py-2 text-left text-xs ${(settings['sla.start_mode'] || 'created') === 'created' ? 'border-primary bg-primary/10 font-semibold' : 'border-border bg-background hover:bg-muted'}`}
+            >
+              <b>Saat Ticket Dibuat</b>
+              <br />
+              <span className="text-muted-foreground">Hitungan mulai saat tugas masuk (tugas nganggur ikut dihitung)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setS('sla.start_mode', 'claimed')}
+              className={`rounded-lg border px-3 py-2 text-left text-xs ${(settings['sla.start_mode'] || 'created') === 'claimed' ? 'border-primary bg-primary/10 font-semibold' : 'border-border bg-background hover:bg-muted'}`}
+            >
+              <b>Saat Di-Claim</b>
+              <br />
+              <span className="text-muted-foreground">Hitungan mulai saat staff mengambil tugas</span>
+            </button>
+          </div>
+        </div>
+
         <Button onClick={saveKpi} disabled={busy}>{busy ? '...' : t('common.save')}</Button>
       </div>
 

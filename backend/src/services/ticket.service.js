@@ -13,6 +13,7 @@ import auditRepo from '../repositories/audit.repository.js';
 import prodRepo from '../repositories/productivity.repository.js';
 import prodService from '../services/productivity.service.js';
 import userRepo from '../repositories/user.repository.js';
+import settingsRepo from '../repositories/settings.repository.js';
 import { transaction } from '../config/database.js';
 import { getPermissions } from '../middleware/rbac.middleware.js';
 import {
@@ -266,11 +267,13 @@ export async function completeTicket(user, id, ip = null) {
   const doneStatus = await requireStatus(STATUS.DONE);
   const finishTime = nowIso();
 
+  // SLA start mode (Panji): 'created' = hitung sejak ticket dibuat (agar
+  // tugas nganggur ikut dihitung), 'claimed' = sejak di-claim.
+  const slaStartMode = (await settingsRepo.getTyped('sla.start_mode')) || 'created';
+  const slaStart = slaStartMode === 'created' ? ticket.created_at : (ticket.start_time || ticket.created_at);
+
   // Duration computed here, then written as a literal.
-  const durationSeconds = computeDurationSeconds(
-    ticket.start_time || ticket.created_at,
-    finishTime
-  );
+  const durationSeconds = computeDurationSeconds(slaStart, finishTime);
 
   // SLA evaluation (Panji): overdue jika durasi > sla_minutes (limit aktif).
   const slaMinutes = Number(ticket.sla_minutes);
