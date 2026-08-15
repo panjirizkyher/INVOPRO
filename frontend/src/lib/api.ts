@@ -200,6 +200,10 @@ export const api = {
     request<any>('/users', { method: 'POST', body: JSON.stringify(body) }),
   updateUser: (id: number | string, body: Record<string, unknown>) =>
     request<any>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  getUserPermissions: (id: number | string) =>
+    request<any>(`/users/${id}/permissions`),
+  setUserPermissions: (id: number | string, overrides: Record<string, boolean>) =>
+    request<any>(`/users/${id}/permissions`, { method: 'PUT', body: JSON.stringify({ overrides }) }),
   setUserRole: (id: number | string, roleId: number) =>
     request<any>(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role_id: roleId }) }),
   listRoles: () => request<any[]>('/users/roles'),

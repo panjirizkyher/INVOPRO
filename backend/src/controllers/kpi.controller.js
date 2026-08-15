@@ -24,7 +24,7 @@ export const getMe = asyncHandler(async (req, res) => {
 // GET /api/v1/kpi/users/:userId
 export const getUser = asyncHandler(async (req, res) => {
   const userId = Number(req.params.userId);
-  const viewAll = (await getPermissions(req.user.role_id)).has('kpi:view_all');
+  const viewAll = (await getPermissions(req.user.role_id, req.user.id)).has('kpi:view_all');
   if (!viewAll && Number(req.user.id) !== userId) {
     throw new AuthorizationError('Tidak dapat melihat KPI user lain.', { required: ['kpi:view_all'] });
   }

@@ -39,7 +39,7 @@ export const listTransactions = asyncHandler(async (req, res) => {
 export const byTaskType = asyncHandler(async (req, res) => {
   const period = req.query.period === 'today' || req.query.period === 'week' || req.query.period === 'month' ? req.query.period : null;
   // staff hanya melihat breakdown dirinya; leader/super dgn kpi:view_all melihat semua
-  const perms = await getPermissions(req.user.role_id);
+  const perms = await getPermissions(req.user.role_id, req.user.id);
   const userId = perms.has('kpi:view_all') ? null : req.user.id;
   return ok(res, await prodService.productivityByTaskType(period, userId));
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -6,6 +7,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { RoleBadge } from '../Badges';
+import PermissionMatrixModal from './PermissionMatrixModal';
 
 // Gate G / P-2: User Management — admin creates users (no self-registration),
 // assigns roles, activates/deactivates. RBAC enforced server-side (user:manage).
@@ -100,6 +102,8 @@ export default function TeamView() {
   // inline NIK (employee_id) edit state: userId -> draft value
   const [nikEdit, setNikEdit] = useState<number | null>(null);
   const [nikDraft, setNikDraft] = useState('');
+  // permission matrix modal state
+  const [permUser, setPermUser] = useState<any>(null);
 
   const saveNik = async (id: number) => {
     setErr(null); setMsg(null);
@@ -231,13 +235,23 @@ export default function TeamView() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    className="text-xs font-semibold text-accent hover:underline"
-                    onClick={() => toggleActive(u.id, !u.is_active)}
-                  >
-                    {u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                  </button>
+                  <div className="flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-amber-500 hover:underline"
+                      onClick={() => setPermUser(u)}
+                      title="Atur permission per user"
+                    >
+                      <ShieldCheck className="size-3.5" /> Permission
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-accent hover:underline"
+                      onClick={() => toggleActive(u.id, !u.is_active)}
+                    >
+                      {u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -247,6 +261,19 @@ export default function TeamView() {
           </tbody>
         </table>
       </div>
+
+      {/* Granular Permission Matrix modal */}
+      {permUser && (
+        <PermissionMatrixModal
+          userId={permUser.id}
+          userName={permUser.full_name || permUser.email}
+          userEmail={permUser.email}
+          userNik={permUser.employee_id}
+          userRole={permUser.role_name}
+          onClose={() => setPermUser(null)}
+          onSaved={() => { setTimeout(() => { setPermUser(null); setMsg('Permission diperbarui'); }, 600); }}
+        />
+      )}
     </div>
   );
 }

@@ -26,7 +26,7 @@ export async function login({ email, password, ip = null }) {
   if (!valid) throw new AuthenticationError(GENERIC, 'INVALID_CREDENTIALS');
 
   const token = signToken(user);
-  const permissions = [...(await getPermissions(user.role_id))];
+  const permissions = [...(await getPermissions(user.role_id, user.id))];
 
   await auditRepo.insertAudit({
     userId: user.id,
@@ -57,7 +57,7 @@ export async function logout(user, ip = null) {
 export async function me(user) {
   return {
     user: publicUser(user),
-    permissions: [...(await getPermissions(user.role_id))],
+    permissions: [...(await getPermissions(user.role_id, user.id))],
   };
 }
 

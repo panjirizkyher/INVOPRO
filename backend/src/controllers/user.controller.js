@@ -2,6 +2,7 @@ import { ok, created, asyncHandler } from '../utils/response.js';
 import { ValidationError } from '../utils/errors.js';
 import { getDb } from '../db/adapter.js';
 import userRepo from '../repositories/user.repository.js';
+import { invalidatePermissionCache } from '../middleware/rbac.middleware.js';
 import bcrypt from 'bcryptjs';
 
 const db = getDb();
@@ -62,7 +63,43 @@ export const setRole = asyncHandler(async (req, res) => {
   const { role_id } = req.body;
   if (!role_id) throw new ValidationError('role_id wajib');
   await db.run('UPDATE users SET role_id=? WHERE id=?', [role_id, req.params.id]);
+  invalidatePermissionCache();
   ok(res, await db.get('SELECT id, role_id FROM users WHERE id=?', [req.params.id]));
 });
 
-export default { list, getOne, create, update, setRole, listRoles, listOptions };
+// GET /users/:id/permissions — full catalog + role base + user overrides + merged set
+export const getPermissions = asyncHandler(async (req, res) => {
+  const userId = Number(req.params.id);
+  const u = await db.get('SELECT id, full_name, email, employee_id, role_id FROM users WHERE id=?', [userId]);
+  if (!u) throw new ValidationError('User tidak ditemukan');
+  const { all, overrides } = await userRepo.listPermissionsWithOverrides(userId);
+  const rolePerms = await userRepo.listPermissionCodes(u.role_id);
+  const merged = await userRepo.listPermissionCodes(u.role_id, userId);
+  const role = await db.get('SELECT name FROM roles WHERE id=?', [u.role_id]);
+  return ok(res, {
+    user: { ...u, role_name: role?.name },
+    all: all.map((p) => ({ id: p.id, code: p.code })),
+    role_permissions: rolePerms,
+    overrides: Object.fromEntries(overrides),
+    permissions: merged,
+  });
+});
+
+// PUT /users/:id/permissions — body { overrides: { [permissionId]: boolean } }
+export const setPermissions = asyncHandler(async (req, res) => {
+  const userId = Number(req.params.id);
+  const u = await db.get('SELECT id FROM users WHERE id=?', [userId]);
+  if (!u) throw new ValidationError('User tidak ditemukan');
+  const overrides = req.body?.overrides;
+  if (!overrides || typeof overrides !== 'object') throw new ValidationError('body.overrides wajib (map permissionId -> boolean)');
+  const grants = Object.entries(overrides).map(([pid, granted]) => [Number(pid), Boolean(granted)]);
+  await userRepo.replaceUserPermissions(userId, grants, req.user.id);
+  invalidatePermissionCache();
+  const merged = await userRepo.listPermissionCodes(
+    (await db.get('SELECT role_id FROM users WHERE id=?', [userId])).role_id,
+    userId,
+  );
+  return ok(res, { permissions: merged, count: merged.length });
+});
+
+export default { list, getOne, create, update, setRole, getPermissions, setPermissions, listRoles, listOptions };

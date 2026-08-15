@@ -44,7 +44,7 @@ async function getTicketOr404(id) {
 // ---------------------------------------------------------------- list/detail
 
 export async function listTickets(user, { page = 1, perPage = 50 } = {}) {
-  const viewAll = (await getPermissions(user.role_id)).has('ticket:view_all');
+  const viewAll = (await getPermissions(user.role_id, user.id)).has('ticket:view_all');
   const offset = (page - 1) * perPage;
   const { rows, total } = await ticketRepo.list({
     scopeUserId: viewAll ? null : user.id,
@@ -58,7 +58,7 @@ export async function getTicketDetail(user, id) {
   const ticket = await getTicketOr404(id);
 
   // Object-level authorization: without *** you may only see your own.
-  if (!((await getPermissions(user.role_id)).has('ticket:view_all'))) {
+  if (!((await getPermissions(user.role_id, user.id)).has('ticket:view_all'))) {
     const own = ticket.reporter_id === user.id || ticket.pic_id === user.id;
     if (!own) {
       throw new AuthorizationError('Anda tidak memiliki akses ke ticket ini.');
@@ -250,7 +250,7 @@ export async function completeTicket(user, id, ip = null) {
 
   // Only the PIC may complete, unless the caller can update any ticket.
   const isPic = ticket.pic_id === user.id;
-  if (!isPic && !((await getPermissions(user.role_id)).has('ticket:update'))) {
+  if (!isPic && !((await getPermissions(user.role_id, user.id)).has('ticket:update'))) {
     throw new AuthorizationError('Hanya PIC yang dapat menyelesaikan ticket ini.');
   }
 

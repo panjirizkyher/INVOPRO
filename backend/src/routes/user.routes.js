@@ -13,4 +13,6 @@ router.get('/:id', requirePerm('user:manage'), ctrl.getOne);
 router.post('/', requirePerm('user:manage'), ctrl.create);
 router.put('/:id', requirePerm('user:manage'), ctrl.update);
 router.put('/:id/role', requirePerm('user:manage'), ctrl.setRole);
+router.get('/:id/permissions', requirePerm('user:manage'), ctrl.getPermissions);
+router.put('/:id/permissions', requirePerm('user:manage'), ctrl.setPermissions);
 export default router;

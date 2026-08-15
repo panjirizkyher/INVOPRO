@@ -363,5 +363,20 @@ addColumnIfMissing('tickets', 'source_template_id', `ALTER TABLE tickets ADD COL
 addColumnIfMissing('tickets', 'source_row', `ALTER TABLE tickets ADD COLUMN source_row INTEGER`);
 addColumnIfMissing('import_jobs', 'dedup_strategy', `ALTER TABLE import_jobs ADD COLUMN dedup_strategy TEXT`);
 
+// ---- GRANULAR PERMISSION MATRIX (Panji): per-user override di atas role ----
+// granted=1 -> tambah, granted=0 -> revoke dari role (explicit deny).
+db.exec(`
+CREATE TABLE IF NOT EXISTS user_permissions (
+  user_id INTEGER NOT NULL,
+  permission_id INTEGER NOT NULL,
+  granted INTEGER NOT NULL DEFAULT 1,
+  updated_by INTEGER,
+  updated_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, permission_id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (permission_id) REFERENCES permissions(id)
+);
+`);
+
 export default db;
 export { DB_PATH };

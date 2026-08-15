@@ -34,7 +34,7 @@ for (const f of targetFiles) {
       ? st.replace(/IF NOT EXISTS/gi, '')
       : st;
     // PG serial/bigserial not valid in SQLite
-    if (driver === 'sqlite') runStmt = runStmt.replace(/SERIAL PRIMARY KEY/gi, 'INTEGER PRIMARY KEY').replace(/BIGSERIAL PRIMARY KEY/gi, 'INTEGER PRIMARY KEY');
+    if (driver === 'sqlite') runStmt = runStmt.replace(/SERIAL PRIMARY KEY/gi, 'INTEGER PRIMARY KEY').replace(/BIGSERIAL PRIMARY KEY/gi, 'INTEGER PRIMARY KEY').replace(/\bBIGINT\b/gi, 'INTEGER').replace(/TIMESTAMPTZ\b/gi, 'TEXT').replace(/DEFAULT now\(\)/gi, "DEFAULT (datetime('now'))");
     try {
       await db.run(runStmt);
       total += 1;

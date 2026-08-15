@@ -35,16 +35,55 @@ export async function findByIdWithSecret(id) {
   return getDb().get('SELECT * FROM users WHERE id = ?', [id]);
 }
 
-export async function listPermissionCodes(roleId) {
-  const rows = await getDb()
-    .all(
-      `SELECT p.code
-         FROM role_permissions rp
-         JOIN permissions p ON p.id = rp.permission_id
-        WHERE rp.role_id = ?`,
-      [roleId]
+export async function listPermissionCodes(roleId, userId = null) {
+  const db = getDb();
+  const base = await db.all(
+    `SELECT p.code
+       FROM role_permissions rp
+       JOIN permissions p ON p.id = rp.permission_id
+      WHERE rp.role_id = ?`,
+    [roleId]
+  );
+  const codes = new Set(base.map((r) => r.code));
+  if (userId != null) {
+    // GRANULAR PERMISSION MATRIX: per-user override di atas role.
+    const overrides = await db.all(
+      `SELECT p.code, up.granted
+         FROM user_permissions up
+         JOIN permissions p ON p.id = up.permission_id
+        WHERE up.user_id = ?`,
+      [userId]
     );
-  return rows.map((r) => r.code);
+    for (const o of overrides) {
+      if (o.granted === 1 || o.granted === true) codes.add(o.code);
+      else codes.delete(o.code);
+    }
+  }
+  return [...codes];
+}
+
+/** Full permission catalog + per-user override map (for the matrix UI). */
+export async function listPermissionsWithOverrides(userId) {
+  const db = getDb();
+  const all = await db.all('SELECT id, code FROM permissions ORDER BY code');
+  const overrides = await db.all(
+    'SELECT permission_id, granted FROM user_permissions WHERE user_id = ?',
+    [userId]
+  );
+  const ovMap = new Map(overrides.map((o) => [o.permission_id, o.granted === 1 || o.granted === true]));
+  return { all, overrides: ovMap };
+}
+
+/** Replace a user's override set atomically (delete + insert). */
+export async function replaceUserPermissions(userId, grants, updatedBy) {
+  const db = getDb();
+  await db.run('DELETE FROM user_permissions WHERE user_id = ?', [userId]);
+  for (const [permissionId, granted] of grants) {
+    await db.insert(
+      'INSERT INTO user_permissions (user_id, permission_id, granted, updated_by, updated_at) VALUES (?,?,?,?,?)',
+      [userId, permissionId, granted ? 1 : 0, updatedBy, new Date().toISOString().replace('T', ' ').slice(0, 19)]
+    );
+  }
 }
 
 export async function listUsers({ limit = 50, offset = 0 } = {}) {
@@ -78,6 +117,8 @@ export default {
   findById,
   findByIdWithSecret,
   listPermissionCodes,
+  listPermissionsWithOverrides,
+  replaceUserPermissions,
   listUsers,
   countUsers,
   listUserOptions,
