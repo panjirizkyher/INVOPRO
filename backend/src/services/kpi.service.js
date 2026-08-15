@@ -39,9 +39,12 @@ export function periodKeyFromTimestamp(ts, periodType) {
   const day = String(d.getUTCDate()).padStart(2, '0');
   if (periodType === 'DAILY') return `${y}-${m}-${day}`;
   if (periodType === 'WEEKLY') {
-    // ISO week number based on WIB date
-    const onejan = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const week = Math.ceil((((d.getTime() - onejan.getTime()) / 86400000) + onejan.getUTCDay() + 1) / 7);
+    // ISO week (resmi, konsisten dgn periodWhere): week 1 = minggu yang
+    // mengandung 4 Jan. Formula 1-Jan lama salah di boundary (16 Aug 2026
+    // menghasilkan W34 padahal W33) -> transaksi Minggu tidak terhitung.
+    const jan4 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+    const jan4Monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86400000);
+    const week = Math.floor((d.getTime() - jan4Monday.getTime()) / (7 * 86400000)) + 1;
     return `${y}-W${String(week).padStart(2, '0')}`;
   }
   if (periodType === 'MONTHLY') return `${y}-${m}`;

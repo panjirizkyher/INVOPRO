@@ -72,8 +72,11 @@ describe('KPI metrics from productivity_transactions', () => {
     if (type === 'MONTHLY') return pd.period_date.slice(0, 7);
     if (type === 'YEARLY') return pd.period_date.slice(0, 4);
     const d = new Date(pd.period_date + 'T00:00:00Z');
-    const onejan = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    const week = Math.ceil((((d.getTime() - onejan.getTime()) / 86400000) + onejan.getUTCDay() + 1) / 7);
+    // ISO week (resmi, sinkron dgn kpi.service periodKeyFromTimestamp):
+    // week 1 = minggu yang mengandung 4 Jan
+    const jan4 = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+    const jan4Monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 86400000);
+    const week = Math.floor((d.getTime() - jan4Monday.getTime()) / (7 * 86400000)) + 1;
     return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
   }
   it('2. daily KPI aggregates transactions', async () => {
