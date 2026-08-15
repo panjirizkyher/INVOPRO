@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
-  Boxes,
   ClipboardList,
   Database,
   FileSpreadsheet,
@@ -93,9 +92,7 @@ function Shell() {
   const sidebar = (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-5">
-        <div className="grid size-9 shrink-0 place-items-center rounded-md bg-sidebar-primary">
-          <Boxes className="size-5 text-sidebar-primary-foreground" />
-        </div>
+        <img src="/logo-mark.png" alt="INVOPRO" className="h-10 w-10 shrink-0 object-contain" />
         <div className="min-w-0">
           <p className="truncate text-sm font-extrabold tracking-tight">{t('app.name')}</p>
           <p className="truncate text-[10px] uppercase tracking-widest opacity-60">Inventory Ops</p>
@@ -174,10 +171,7 @@ function Shell() {
             <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen((v) => !v)} aria-label="Menu">
               {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
             </Button>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">{t('app.name')}</p>
-              <p className="hidden truncate text-xs text-muted-foreground sm:block">{t('app.tagline')}</p>
-            </div>
+            <img src="/logo-horizontal-sm.png" alt="INVOPRO" className="hidden h-12 w-auto object-contain sm:block" />
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button variant="ghost" size="sm" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} className="gap-1.5">

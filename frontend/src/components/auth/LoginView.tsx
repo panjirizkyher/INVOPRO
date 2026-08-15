@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Boxes, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../lib/i18n';
 import { Button } from '../ui/button';
@@ -41,31 +41,31 @@ export default function LoginView({ onAuthenticated }: { onAuthenticated?: () =>
     setInfo(t('auth.googleSoon'));
   };
 
+  // Subtle hexagon brand texture (Opsi 2 – Abu Muda style)
+  const hexPattern = "url(\"data:image/svg+xml,%3Csvg width='64' height='110' viewBox='0 0 64 110' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M32 6 L58 20 L58 48 L32 62 L6 48 L6 20 Z' fill='none' stroke='%23000' stroke-opacity='0.05' stroke-width='1.5'/%3E%3C/svg%3E\")";
+
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      {/* Left hero panel — navy, matches Lovable reference */}
-      <div className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
+      {/* Left hero panel — light grey with subtle hexagon texture (branding) */}
+      <div
+        className="hidden flex-col justify-between bg-muted p-10 text-foreground lg:flex"
+        style={{ backgroundImage: hexPattern, backgroundSize: '64px 110px' }}
+      >
         <div className="flex items-center gap-2.5">
-          <div className="grid size-9 place-items-center rounded-md bg-sidebar-primary">
-            <Boxes className="size-5 text-sidebar-primary-foreground" />
-          </div>
-          <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
+          <img src="/logo-horizontal.png" alt="INVOPRO" className="h-52 w-auto max-w-full object-contain" />
         </div>
         <div>
           <h2 className="max-w-md text-3xl font-extrabold leading-tight">{t('app.heroTitle')}</h2>
-          <p className="mt-4 max-w-md text-sm opacity-70">{t('app.heroDesc')}</p>
+          <p className="mt-4 max-w-md text-sm text-muted-foreground">{t('app.heroDesc')}</p>
         </div>
-        <p className="text-xs opacity-50">{t('app.fullName')}</p>
+        <p className="text-xs text-muted-foreground">{t('app.fullName')}</p>
       </div>
 
       {/* Right form panel */}
       <div className="flex items-center justify-center px-4 py-12 sm:px-8">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <div className="grid size-9 place-items-center rounded-md bg-primary">
-              <Boxes className="size-5 text-primary-foreground" />
-            </div>
-            <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
+            <img src="/logo-horizontal.png" alt="INVOPRO" className="h-14 w-auto max-w-full object-contain" />
           </div>
 
           <h1 className="text-2xl font-extrabold tracking-tight">
