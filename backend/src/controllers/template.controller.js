@@ -22,6 +22,8 @@ export const process = asyncHandler(async (req, res) => {
   const buffer = await fs.promises.readFile(req.file.path);
   const result = await svc.processExcel(
     req.params.id, buffer, req.file.originalname, req.user.id,
+    // DB MANAGEMENT: simpan nama file UUID agar file lama bisa dibersihkan
+    req.file.filename,
   );
   ok(res, result);
 });

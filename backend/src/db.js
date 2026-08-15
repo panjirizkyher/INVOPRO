@@ -362,6 +362,8 @@ addColumnIfMissing('import_jobs', 'completed_at', `ALTER TABLE import_jobs ADD C
 addColumnIfMissing('tickets', 'source_template_id', `ALTER TABLE tickets ADD COLUMN source_template_id INTEGER`);
 addColumnIfMissing('tickets', 'source_row', `ALTER TABLE tickets ADD COLUMN source_row INTEGER`);
 addColumnIfMissing('import_jobs', 'dedup_strategy', `ALTER TABLE import_jobs ADD COLUMN dedup_strategy TEXT`);
+// ---- DB MANAGEMENT (Panji): mapping file upload -> import_jobs ----
+addColumnIfMissing('import_jobs', 'stored_file', `ALTER TABLE import_jobs ADD COLUMN stored_file TEXT`);
 
 // ---- GRANULAR PERMISSION MATRIX (Panji): per-user override di atas role ----
 // granted=1 -> tambah, granted=0 -> revoke dari role (explicit deny).

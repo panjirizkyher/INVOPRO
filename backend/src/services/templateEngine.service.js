@@ -289,7 +289,7 @@ function computePoints(rule, quantity) {
 // Core processing (generic — no per-template branch except source_shape switch,
 // which is DATA-driven, not template-name-driven)
 // ---------------------------------------------------------------------------
-export async function processExcel(templateId, buffer, fileName, actorId) {
+export async function processExcel(templateId, buffer, fileName, actorId, storedFile = null) {
   const tpl = await getTemplateById(templateId);
   if (!tpl) throw new Error('TEMPLATE_NOT_FOUND');
 
@@ -305,10 +305,11 @@ export async function processExcel(templateId, buffer, fileName, actorId) {
   const fileHash = sha256(buffer);
 
   // PRD §6: create import batch record (traceability KPI -> batch -> file).
+  // DB MANAGEMENT: stored_file = nama file UUID di uploads/ (untuk cleanup).
   const jobId = await db.insert(
-    `INSERT INTO import_jobs (import_type, filename, uploaded_by, status, total_rows, template_id, storage_policy, file_hash, created_at)
-     VALUES ('TEMPLATE', ?, ?, 'PROCESSING', 0, ?, ?, ?, ?)`,
-    [fileName, actorId || null, tpl.id, cfg.storage_policy || 'APPEND', fileHash, nowIso()],
+    `INSERT INTO import_jobs (import_type, filename, uploaded_by, status, total_rows, template_id, storage_policy, file_hash, stored_file, created_at)
+     VALUES ('TEMPLATE', ?, ?, 'PROCESSING', 0, ?, ?, ?, ?, ?)`,
+    [fileName, actorId || null, tpl.id, cfg.storage_policy || 'APPEND', fileHash, storedFile, nowIso()],
   );
 
   const wb = new ExcelJS.Workbook();

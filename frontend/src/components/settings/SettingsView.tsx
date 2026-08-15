@@ -6,6 +6,7 @@ import { useTheme } from '../../lib/theme';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import DbManagementPanel from './DbManagementPanel';
 // P-2/P-6: Settings — profile, language, appearance + Reset Data (go-live).
 export default function SettingsView() {
   const { user, hasPerm } = useAuth();
@@ -74,6 +75,11 @@ export default function SettingsView() {
           <Button variant={theme === 'dark' ? 'default' : 'outline'} size="sm" onClick={() => theme === 'dark' && toggle()}>{t('settings.dark')}</Button>
         </div>
       </div>
+
+      {/* Database Management — hapus data lama yang sudah di-export (Panji) */}
+      {canReset && (
+        <DbManagementPanel />
+      )}
 
       {/* Danger zone — Reset Data (go-live) */}
       {canReset && (

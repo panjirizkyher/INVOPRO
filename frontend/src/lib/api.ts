@@ -254,6 +254,11 @@ export const api = {
   // ---- Admin (go-live data reset) ----
   resetData: (scope: 'transactions' | 'full', confirm: string) =>
     request<any>('/admin/reset', { method: 'POST', body: JSON.stringify({ scope, confirm }) }),
+  // Database Management — preview & purge data lama (Panji)
+  dbPreview: (params: Record<string, string | number>) =>
+    request<any>(`/admin/db/preview?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}`),
+  dbPurge: (body: Record<string, unknown>, confirm: string) =>
+    request<any>('/admin/db/purge', { method: 'POST', body: JSON.stringify({ ...body, confirm }) }),
 
   // ---- Master Data ----
   listMaster: (resource: string, params: Record<string, string | number> = {}) => {
