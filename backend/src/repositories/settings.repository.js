@@ -71,4 +71,4 @@ export async function setMany(entries, userId = null) {
   return getAll();
 }
 
-export default { SETTING_DEFS, isKnownKey, getAll, getTyped, setMany };
+export default { SETTING_DEFS, isKnownKey, getDef, getAll, getTyped, setMany };
