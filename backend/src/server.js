@@ -334,6 +334,27 @@ app.post('/api/ai/chat', authMiddleware, async (req, res) => {
 // ---------- LAYERED API (TASK 001) ----------
 import { createApp } from './app.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
+import notifyService from './services/notify.service.js';
+
+// SSE — notifikasi real-time ticket baru (Panji). Auth via query token
+// (EventSource tidak bisa set header Authorization).
+app.get('/api/v1/events', (req, res) => {
+  const user = notifyService.verifySseToken(req.query.token);
+  if (!user) {
+    res.status(401).json({ success: false, error: { message: 'Token tidak valid' } });
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no', // nginx: jangan buffer SSE
+  });
+  res.write('event: connected\ndata: {}\n\n');
+  const cleanup = notifyService.addClient(res);
+  req.on('close', cleanup);
+});
+
 const layeredRouter = createApp({ withAliases: false, withCatchAll: false });
 app.use(layeredRouter);
 app.use('/api/v1', errorHandler);

@@ -218,6 +218,23 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
     });
   }, []);
 
+  // Auto-refresh periodik — ticket baru langsung muncul tanpa refresh manual (Panji)
+  useEffect(() => {
+    const iv = setInterval(() => {
+      api.listTickets({ perPage: 200 })
+        .then((res) => setTickets(Array.isArray(res) ? res : (res as any).data || []))
+        .catch(() => { /* jaringan terputus — biarkan data lama */ });
+    }, 10_000);
+    // refresh instan saat SSE event ticket baru tiba
+    const onNew = () => {
+      api.listTickets({ perPage: 200 })
+        .then((res) => setTickets(Array.isArray(res) ? res : (res as any).data || []))
+        .catch(() => {});
+    };
+    window.addEventListener('invopro:ticket-new', onNew);
+    return () => { clearInterval(iv); window.removeEventListener('invopro:ticket-new', onNew); };
+  }, []);
+
   const rows = useMemo(() => {
     const q = text.trim().toLowerCase();
     return tickets.filter((x: any) => {

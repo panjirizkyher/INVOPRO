@@ -14,6 +14,7 @@ import prodRepo from '../repositories/productivity.repository.js';
 import prodService from '../services/productivity.service.js';
 import userRepo from '../repositories/user.repository.js';
 import settingsRepo from '../repositories/settings.repository.js';
+import notifyService from './notify.service.js';
 import { transaction } from '../config/database.js';
 import { getPermissions } from '../middleware/rbac.middleware.js';
 import {
@@ -159,6 +160,9 @@ export async function createTicket(user, payload, ip = null) {
     changes: { ticket_no: ticket.ticket_no },
     ip,
   });
+
+  // Notifikasi real-time: broadcast ke semua klien SSE (Panji: bunyi + popup)
+  notifyService.broadcastTicket(ticket);
 
   return ticket;
 }

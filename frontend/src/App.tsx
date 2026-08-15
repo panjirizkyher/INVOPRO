@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   ClipboardList,
@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
+import { connectTicketEvents, disconnectTicketEvents } from './lib/notify';
+import TicketToast from './components/notifications/TicketToast';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { Button } from './components/ui/button';
@@ -65,13 +67,27 @@ const NAV: NavItem[] = [
 ];
 
 function Shell() {
-  const { user, permissions, hasPerm, logout, ready } = useAuth();
+  const { user, permissions, hasPerm, logout, ready, token } = useAuth();
   const { route, navigate } = useRoute();
   const { t, lang, setLang } = useI18n();
   const { theme, toggle } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // notifikasi ticket baru (SSE)
+  const [toast, setToast] = useState<any>(null);
+  const toastId = useRef(0);
 
   useEffect(() => { normalizeInitialRoute(); }, []);
+
+  // Connect SSE + popup/bunyi saat ada ticket baru (Panji)
+  useEffect(() => {
+    if (!user || !token) return;
+    connectTicketEvents(token, (ev) => {
+      setToast({ ...ev, key: ++toastId.current });
+      // event bus: halaman ticket bisa refresh list seketika
+      window.dispatchEvent(new CustomEvent('invopro:ticket-new', { detail: ev }));
+    });
+    return () => disconnectTicketEvents();
+  }, [user, token]);
 
   if (!ready) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Loading…</div>;
   if (!user) return <LoginView onAuthenticated={() => navigate('dashboard')} />;
@@ -153,10 +169,11 @@ function Shell() {
   };
 
   return (
-    <div className="flex min-h-screen bg-background">
-      <aside className="hidden w-64 shrink-0 border-r border-sidebar-border lg:block">
-        <div className="sticky top-0 h-screen">{sidebar}</div>
-      </aside>
+    <>
+      <div className="flex min-h-screen bg-background">
+        <aside className="hidden w-64 shrink-0 border-r border-sidebar-border lg:block">
+          <div className="sticky top-0 h-screen">{sidebar}</div>
+        </aside>
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -192,6 +209,16 @@ function Shell() {
         </main>
       </div>
     </div>
+
+      {/* Popup notifikasi ticket baru (Panji) */}
+      {toast && (
+        <TicketToast
+          key={toast.key}
+          event={toast}
+          onClose={() => setToast(null)}
+        />
+      )}
+    </>
   );
 }
 
