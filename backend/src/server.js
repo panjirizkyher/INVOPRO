@@ -12,7 +12,7 @@ const app = express();
 app.set('trust proxy', 1); // nginx di depan — X-Forwarded-For utk rate-limit akurat
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 200 });
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 2000 });
 app.use('/api/', limiter);
 
 const PORT = process.env.PORT || 4000;
