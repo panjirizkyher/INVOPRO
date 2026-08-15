@@ -215,6 +215,29 @@ export const api = {
     return request<any>(`/reports/detail${qs ? `?${qs}` : ''}`);
   },
 
+  // ---- Export Report Center (grouped summary + full detail .xlsx) ----
+  exportReport: async (params: Record<string, string> = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
+    const tok = getToken();
+    const res = await fetch(`${API_BASE}/export/report${qs ? `?${qs}` : ''}`, {
+      headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const j = await res.json(); msg = j?.error?.message || msg; } catch { /* non-json */ }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'laporan.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
   // ---- Settings (KPI config + SLA per priority) ----
   getSettings: () => request<Record<string, unknown>>('/settings'),
   updateSettings: (body: Record<string, unknown>) =>

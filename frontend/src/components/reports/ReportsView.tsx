@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
@@ -35,6 +36,7 @@ export default function ReportsView() {
   const [detail, setDetail] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const loadMaster = useCallback(async () => {
     try {
@@ -80,12 +82,32 @@ export default function ReportsView() {
   const set = (k: string, v: string) => setFilters((f) => ({ ...f, [k]: v }));
   const totals = summary?.totals;
 
+  const doExport = async () => {
+    setExporting(true);
+    setErr(null);
+    try {
+      await api.exportReport(filters);
+    } catch (e: any) {
+      setErr(e?.message || 'Gagal mengekspor laporan');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
         <div>
           <h2 className="text-xl font-extrabold tracking-tight">{t('report.title')}</h2>
           <p className="text-sm text-muted-foreground">{t('report.sub')}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={doExport} disabled={busy || exporting}>
+            {exporting ? '...' : 'Ekspor Ringkasan'}
+          </Button>
+          <Button onClick={doExport} disabled={busy || exporting}>
+            <Download className="mr-1.5 h-4 w-4" /> Ekspor Detail Ticket
+          </Button>
         </div>
       </header>
 

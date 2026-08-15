@@ -49,4 +49,18 @@ router.get('/cycle-count', requirePerm(PERM['cycle-count']), handler('cycle-coun
 router.get('/bin', requirePerm(PERM.bin), handler('bin'));
 router.get('/item', requirePerm(PERM.item), handler('item'));
 
+// Report Center export — grouped summary + full ticket detail in one .xlsx.
+// Reuses the same filters as the report UI (from/to/status/priority/warehouse/
+// area/task/pic/search/group). Perm: export:tickets (report center data).
+router.get('/report', requirePerm(PERM.tickets), async (req, res, next) => {
+  try {
+    const result = await exportService.exportReport(req.query, req.user);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    return res.status(200).send(Buffer.from(result.buffer));
+  } catch (e) {
+    return next(e);
+  }
+});
+
 export default router;
