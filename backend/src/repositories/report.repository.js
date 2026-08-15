@@ -113,6 +113,7 @@ export async function detail(f = {}, { limit = 50, offset = 0 } = {}) {
     `SELECT t.id, t.ticket_no, t.description,
             mt.name AS task_type_name, mp.name AS priority_name, s.name AS status_name,
             u.full_name AS pic_name, rep.full_name AS reporter_name,
+            u.employee_id AS pic_nik, rep.employee_id AS reporter_nik,
             w.name AS warehouse_name, a.name AS area_name,
             t.created_at, t.updated_at, t.start_time, t.finish_time,
             t.sla_minutes, t.processing_seconds,

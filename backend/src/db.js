@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS users (
   department_id INTEGER,
   warehouse_id INTEGER,
   is_active INTEGER DEFAULT 1,
+  employee_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (role_id) REFERENCES roles(id),
   FOREIGN KEY (department_id) REFERENCES master_departments(id),
