@@ -79,7 +79,7 @@ export async function replaceUserPermissions(userId, grants, updatedBy) {
   const db = getDb();
   await db.run('DELETE FROM user_permissions WHERE user_id = ?', [userId]);
   for (const [permissionId, granted] of grants) {
-    await db.insert(
+    await db.run(
       'INSERT INTO user_permissions (user_id, permission_id, granted, updated_by, updated_at) VALUES (?,?,?,?,?)',
       [userId, permissionId, granted ? 1 : 0, updatedBy, new Date().toISOString().replace('T', ' ').slice(0, 19)]
     );
