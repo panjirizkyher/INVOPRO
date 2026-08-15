@@ -277,9 +277,11 @@ export async function getTaskTypeMeta(taskTypeId) {
  * @param period 'today' | 'week' | 'month' | null (null = all-time)
  * @returns [{ task_type, points, quantity }]
  */
-export async function productivityByTaskType(period = null) {
+export async function productivityByTaskType(period = null, userId = null) {
   const db = getDb();
   const where = ["pt.is_void = 0"];
+  // staff (tanpa kpi:view_all) hanya melihat breakdown dirinya sendiri
+  if (userId) where.push(`pt.user_id = ${Number(userId)}`);
   if (period === 'today') {
     const k = wibPeriodKey('DAILY');
     where.push(`pt.period_date = '${k}'`);

@@ -19,9 +19,10 @@ export default function ProductivityView() {
   const load = useCallback(() => {
     setLoading(true);
     setErr(null);
+    const canViewAll = hasPerm('kpi:view_all');
     Promise.all([
       api.kpiMe({ period_type: period }),
-      api.kpiLeaderboard({ period_type: period }),
+      canViewAll ? api.kpiLeaderboard({ period_type: period }) : Promise.resolve([]),
       api.productivityByTaskType(),
     ])
       .then(([m, b, bt]) => {
@@ -34,7 +35,7 @@ export default function ProductivityView() {
       })
       .catch((e: any) => setErr(e?.message || 'Gagal memuat produktivitas'))
       .finally(() => setLoading(false));
-  }, [period]);
+  }, [period, hasPerm]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -78,7 +79,8 @@ export default function ProductivityView() {
         <MetricCard icon={<Clock className="size-5" />} label="Rata-rata Waktu" value={avgTime && avgTime.actual ? `${Math.round(avgTime.actual)}s` : '—'} sub={avgTime ? `Target ${avgTime.target}s` : ''} tone="default" />
       </div>
 
-      {/* Leaderboard */}
+      {/* Leaderboard — hanya utk yg punya kpi:view_all (staff lihat diri sendiri saja) */}
+      {hasPerm('kpi:view_all') && (
       <div className="panel p-5">
         <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted-foreground">
           <Trophy className="size-4" /> {t('prod.leaderboard')}
@@ -114,6 +116,7 @@ export default function ProductivityView() {
           </div>
         )}
       </div>
+      )}
 
       {/* Breakdown by task type */}
       <div className="panel p-5">

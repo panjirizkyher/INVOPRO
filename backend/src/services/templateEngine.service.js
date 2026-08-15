@@ -212,7 +212,8 @@ async function resolveEmployee(ref) {
 /**
  * Create a user from an excel founder/employee name (PRD §16 auto_create_users).
  * The name comes from real source data (not invented), role = inventory_staff.
- * Email is a deterministic local address; employee_id = the name for re-resolution.
+ * Email is a deterministic local address; employee_id = NULL (nama bukan NIK —
+ * NIK asli diisi admin via menu Pengguna agar export menampilkan NIK benar).
  */
 async function createUserFromEmployee(name, cfg) {
   const fullName = String(name).trim().slice(0, 120);
@@ -226,7 +227,7 @@ async function createUserFromEmployee(name, cfg) {
   const id = await db.insert(
     `INSERT INTO users (full_name, email, password_hash, employee_id, role_id, is_active, created_at)
      VALUES (?,?,?,?,?,1,?)`,
-    [fullName, email, passHash, fullName, roleId, nowIso()],
+    [fullName, email, passHash, null, roleId, nowIso()],
   );
   return id;
 }

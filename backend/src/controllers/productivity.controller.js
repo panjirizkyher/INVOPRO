@@ -1,5 +1,6 @@
 import prodService from '../services/productivity.service.js';
 import { ok, created, asyncHandler, pageMeta } from '../utils/response.js';
+import { getPermissions } from '../middleware/rbac.middleware.js';
 
 export const listRules = asyncHandler(async (req, res) => {
   const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
@@ -37,7 +38,10 @@ export const listTransactions = asyncHandler(async (req, res) => {
 
 export const byTaskType = asyncHandler(async (req, res) => {
   const period = req.query.period === 'today' || req.query.period === 'week' || req.query.period === 'month' ? req.query.period : null;
-  return ok(res, await prodService.productivityByTaskType(period));
+  // staff hanya melihat breakdown dirinya; leader/super dgn kpi:view_all melihat semua
+  const perms = await getPermissions(req.user.role_id);
+  const userId = perms.has('kpi:view_all') ? null : req.user.id;
+  return ok(res, await prodService.productivityByTaskType(period, userId));
 });
 
 export const getTransaction = asyncHandler(async (req, res) =>
