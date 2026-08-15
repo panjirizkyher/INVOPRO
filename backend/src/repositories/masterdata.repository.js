@@ -188,7 +188,7 @@ export async function findArea(id) {
   return getDb().get('SELECT * FROM areas WHERE id = ?', [id]);
 }
 export async function findSlaForTaskType(taskTypeId) {
-  return getDb().get('SELECT * FROM sla_config WHERE task_type_id = ?', [taskTypeId]);
+  return getDb().get('SELECT * FROM sla_config WHERE task_type_id = ? AND is_active = 1', [taskTypeId]);
 }
 
 export default {

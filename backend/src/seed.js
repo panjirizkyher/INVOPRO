@@ -168,7 +168,7 @@ async function seed() {
   }
 
   // SLA default
-  const slaMap = { 'Tambah BIN':30,'Mark Out':120,'Cycle Count':1440,'Relokasi Barang':240,'Stock Opname':1440 };
+  const slaMap = { 'Tambah BIN':30,'Hapus BIN':30,'Update BIN':30,'Mark Out':120,'Cycle Count':1440,'Relokasi Barang':240,'Stock Opname':1440,'Putaway / Pickbin':30,'Receiving Test':30,'Investigasi Selisih':480,'Label BIN':60,'Update Master':120,'Lainnya':240 };
   const taskTypes = await db.all('SELECT id,name FROM master_task_types');
   for (const t of taskTypes) {
     if (slaMap[t.name]) await insertIgnore('INSERT INTO sla_config (task_type_id,minutes) VALUES (?,?)', [t.id, slaMap[t.name]]);

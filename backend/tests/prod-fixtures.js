@@ -93,6 +93,7 @@ export async function seedProductivityDb() {
   await db.run('DELETE FROM role_permissions');
   await db.run('DELETE FROM roles');
   await db.run('DELETE FROM permissions');
+  await db.run('DELETE FROM sla_config'); // FK anak dari master_task_types — hapus dulu
   await db.run('DELETE FROM master_task_types');
   await db.run('DELETE FROM master_priorities');
   await db.run('DELETE FROM master_status');

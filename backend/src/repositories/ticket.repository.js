@@ -125,14 +125,15 @@ export async function assignAtomic(ticketId, assigneeId, processStatusId) {
 /**
  * Complete. Duration is passed in already computed — never derived
  * inside this statement (reading finish_time here yields the OLD value).
+ * isOverdue: null jika tidak ada SLA limit, true/false jika ada.
  */
-export async function complete(ticketId, doneStatusId, finishTime, durationSeconds) {
+export async function complete(ticketId, doneStatusId, finishTime, durationSeconds, isOverdue = null) {
   const info = await getDb()
     .run(
       `UPDATE tickets
-          SET status_id = ?, finish_time = ?, processing_seconds = ?, updated_at = ?
+          SET status_id = ?, finish_time = ?, processing_seconds = ?, is_overdue = ?, updated_at = ?
         WHERE id = ? AND status_id != ?`,
-      [doneStatusId, finishTime, durationSeconds, nowIso(), ticketId, doneStatusId]
+      [doneStatusId, finishTime, durationSeconds, isOverdue, nowIso(), ticketId, doneStatusId]
     );
   return info.changes === 1;
 }

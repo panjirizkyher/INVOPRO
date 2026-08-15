@@ -96,7 +96,7 @@ export async function createTicket(user, payload, ip = null) {
 
   // SLA is resolved server-side (PRD §29) — never taken from the client.
   const sla = await masterRepo.findSlaForTaskType(payload.task_type_id);
-  const slaMinutes = sla?.target_minutes ?? null;
+  const slaMinutes = sla?.minutes ?? sla?.target_minutes ?? null;
 
   // TASK 002: quantity + unit. Unit defaults from task type if not supplied.
   const ttMeta = await prodRepo.findTaskTypeMeta(payload.task_type_id);
@@ -272,6 +272,12 @@ export async function completeTicket(user, id, ip = null) {
     finishTime
   );
 
+  // SLA evaluation (Panji): overdue jika durasi > sla_minutes (limit aktif).
+  const slaMinutes = Number(ticket.sla_minutes);
+  const isOverdue = Number.isFinite(slaMinutes) && slaMinutes > 0
+    ? (durationSeconds > slaMinutes * 60 ? 1 : 0)
+    : null;
+
   // Resolve the active productivity rule at completion time.
   // Throws PRODUCTIVITY_RULE_NOT_FOUND if none applies — completion is rejected
   // (never silently 0 points). TASK 002 §14.
@@ -280,7 +286,7 @@ export async function completeTicket(user, id, ip = null) {
   // Atomic: ticket completion + productivity transaction in one transaction.
   // If either fails, both roll back (TASK 002 §9, §14).
   const tx = await transaction(async () => {
-    const done = await ticketRepo.complete(id, doneStatus.id, finishTime, durationSeconds);
+    const done = await ticketRepo.complete(id, doneStatus.id, finishTime, durationSeconds, isOverdue);
     if (!done) {
       throw new ConflictError('Ticket sudah selesai.', 'ALREADY_IN_STATE');
     }
