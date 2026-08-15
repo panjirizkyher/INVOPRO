@@ -97,6 +97,22 @@ export default function TeamView() {
     }
   };
 
+  // inline NIK (employee_id) edit state: userId -> draft value
+  const [nikEdit, setNikEdit] = useState<number | null>(null);
+  const [nikDraft, setNikDraft] = useState('');
+
+  const saveNik = async (id: number) => {
+    setErr(null); setMsg(null);
+    try {
+      await api.updateUser(id, { employee_id: nikDraft.trim() || null });
+      setMsg('NIK diperbarui');
+      setNikEdit(null);
+      await load();
+    } catch (e: any) {
+      setErr(e?.message || 'Gagal mengubah NIK');
+    }
+  };
+
   const roleLabel = (id: number | null | undefined) => {
     const r = roles.find((x) => x.id === id);
     return r ? t(`role.${r.name}`) : String(id ?? '—');
@@ -173,7 +189,32 @@ export default function TeamView() {
                   <p className="font-semibold">{u.full_name || u.email}</p>
                   <p className="text-xs text-muted-foreground">{u.email}</p>
                 </td>
-                <td className="px-4 py-3 text-muted-foreground">{u.employee_id || '—'}</td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  {nikEdit === u.id ? (
+                    <div className="flex items-center gap-1">
+                      <Input
+                        value={nikDraft}
+                        onChange={(e) => setNikDraft(e.target.value)}
+                        className="h-7 w-32 text-xs"
+                        placeholder="NIK"
+                        autoFocus
+                        onKeyDown={(e) => { if (e.key === 'Enter') saveNik(u.id); if (e.key === 'Escape') setNikEdit(null); }}
+                      />
+                      <button type="button" className="text-xs font-semibold text-accent hover:underline" onClick={() => saveNik(u.id)}>Simpan</button>
+                      <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => setNikEdit(null)}>Batal</button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="group inline-flex items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-muted"
+                      onClick={() => { setNikDraft(u.employee_id || ''); setNikEdit(u.id); }}
+                      title="Klik untuk edit NIK"
+                    >
+                      <span>{u.employee_id || <span className="text-muted-foreground/60 italic">isi NIK</span>}</span>
+                      <span className="text-[10px] text-accent opacity-0 transition-opacity group-hover:opacity-100">✎</span>
+                    </button>
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   <RoleBadge role={u.role_name} />
                   <select
