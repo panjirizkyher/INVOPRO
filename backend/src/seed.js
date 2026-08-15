@@ -50,8 +50,10 @@ const PERMISSIONS = [
 ];
 
 const ROLES = [
-  { name:'warehouse_user', label:'Warehouse User', perms:['ticket:create','ticket:view_own','ticket:upload','ticket:comment','productivity:view'] },
-  { name:'inventory_staff', label:'Inventory Staff', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','kpi:view_own','productivity:view'] },
+  { name:'warehouse_user', label:'Warehouse User', perms:['ticket:create','ticket:view_own','ticket:upload','ticket:comment','productivity:view',
+    'master:warehouse:view','master:area:view','master:task_type:view','master:priority:view','master:status:view'] },
+  { name:'inventory_staff', label:'Inventory Staff', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','kpi:view_own','productivity:view',
+    'master:warehouse:view','master:area:view','master:task_type:view','master:priority:view','master:status:view'] },
   { name:'leader', label:'Leader Inventory', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','dashboard:team','report:view','productivity:view','productivity:rule:view'] },
   { name:'supervisor', label:'Supervisor', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_own','kpi:view_team','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','productivity:view','productivity:rule:view'] },
   { name:'admin', label:'Admin', perms:['ticket:view_all','ticket:claim','ticket:update','ticket:complete','ticket:upload','ticket:comment','ticket:assign','kpi:view_all','dashboard:team','report:view','report:export','kpi:configure','master:view','master:manage','user:manage','productivity:view','productivity:rule:view','productivity:rule:create','productivity:rule:update','productivity:rule:activate',
