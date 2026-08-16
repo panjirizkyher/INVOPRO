@@ -103,11 +103,11 @@ export async function sendMessage(me, recipientId, body) {
   if (!perms.has('chat:access')) throw new ValidationError('Penerima tidak punya akses chat.');
 
   const ts = now();
-  const info = await db.run(
+  // db.insert return id langsung (PG RETURNING id, SQLite lastInsertRowid)
+  const id = await db.insert(
     'INSERT INTO chat_messages (sender_id, recipient_id, body, is_system, read_at, created_at) VALUES (?,?,?,0,NULL,?)',
     [me.id, recipientId, text, ts],
   );
-  const id = info.lastId ?? info.lastInsertRowid ?? null;
   const message = {
     id,
     sender_id: me.id,
@@ -162,11 +162,11 @@ export async function sendGeneralMessage(me, body) {
   if (!text) throw new ValidationError('Pesan tidak boleh kosong.');
   if (text.length > 2000) throw new ValidationError('Pesan maksimal 2000 karakter.');
   const ts = now();
-  const info = await db.run(
+  // db.insert return id langsung (PG RETURNING id, SQLite lastInsertRowid)
+  const id = await db.insert(
     'INSERT INTO chat_general_messages (user_id, body, created_at) VALUES (?,?,?)',
     [me.id, text, ts],
   );
-  const id = info.lastId ?? info.lastInsertRowid ?? null;
   const message = {
     id,
     user_id: me.id,
