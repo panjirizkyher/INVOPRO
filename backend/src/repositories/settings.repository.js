@@ -17,6 +17,7 @@ export const SETTING_DEFS = {
   'sla.priority.critical': { type: 'number', default: 30 },
   // SLA mulai dihitung: 'created' (saat ticket dibuat) | 'claimed' (saat di-claim)
   'sla.start_mode': { type: 'string', default: 'created', enum: ['created', 'claimed'] },
+  'chat.retention_months': { type: 'number', default: 6 },
 };
 
 export function isKnownKey(key) {

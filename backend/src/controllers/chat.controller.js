@@ -29,4 +29,12 @@ export const generalSend = asyncHandler(async (req, res) =>
   ok(res, await chatService.sendGeneralMessage(req.user, req.body?.body))
 );
 
-export default { contacts, conversations, messages, send, read, generalMessages, generalSend };
+export const clearDm = asyncHandler(async (req, res) =>
+  ok(res, await chatService.clearConversation(req.user, Number(req.params.userId)))
+);
+
+export const clearForum = asyncHandler(async (req, res) =>
+  ok(res, await chatService.clearGeneral(req.user, Number(req.body?.days || 0)))
+);
+
+export default { contacts, conversations, messages, send, read, generalMessages, generalSend, clearDm, clearForum };

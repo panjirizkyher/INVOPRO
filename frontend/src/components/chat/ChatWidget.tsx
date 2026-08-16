@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MessageCircle, X, Send, ChevronLeft } from 'lucide-react';
+import { MessageCircle, X, Send, ChevronLeft, Trash2 } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { connectTicketEvents, disconnectTicketEvents, playChatAlert } from '../../lib/notify';
@@ -157,6 +157,23 @@ export default function ChatWidget() {
 
   const backHome = () => { setTab('conv'); setPartner(null); setSearch(''); setSendErr(''); };
 
+  // Bersihkan percakapan DM utk diri sendiri (Panji) — soft delete
+  const clearDm = async () => {
+    if (!partner) return;
+    if (!window.confirm(`Bersihkan seluruh chat dengan ${partner.full_name}? History akan hilang hanya untuk Anda.`)) return;
+    await api.chatClearDm(partner.id).catch(() => {});
+    setMsgs([]);
+    loadConvs();
+  };
+
+  // Bersihkan forum (admin) — hard delete semua pesan
+  const clearForum = async () => {
+    if (!window.confirm('Bersihkan seluruh pesan Forum? Ini akan menghapus pesan untuk SEMUA user (tidak bisa dibatalkan).')) return;
+    await api.chatClearForum().catch(() => {});
+    setGeneral([]);
+    setGeneralUnread(0);
+  };
+
   if (!user || !hasPerm('chat:access')) return null;
 
   return (
@@ -193,6 +210,28 @@ export default function ChatWidget() {
                 {tab === 'thread' && partner ? partner.full_name : 'Komunikasi tim — terkait pekerjaan'}
               </p>
             </div>
+            {tab === 'thread' && partner && (
+              <button
+                type="button"
+                onClick={clearDm}
+                className="rounded p-1 hover:bg-sidebar-accent/60"
+                aria-label="Bersihkan chat"
+                title="Bersihkan chat ini"
+              >
+                <Trash2 className="size-4 text-destructive" />
+              </button>
+            )}
+            {tab === 'general' && hasPerm('config:system') && (
+              <button
+                type="button"
+                onClick={clearForum}
+                className="rounded p-1 hover:bg-sidebar-accent/60"
+                aria-label="Bersihkan forum"
+                title="Bersihkan semua pesan forum (admin)"
+              >
+                <Trash2 className="size-4 text-destructive" />
+              </button>
+            )}
             {tab === 'conv' && (
               <div className="flex items-center gap-1.5">
                 <button type="button" onClick={openGeneral} className="relative rounded-md border border-sidebar-primary/40 px-2 py-1 text-[11px] font-semibold hover:bg-sidebar-accent/60">

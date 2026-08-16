@@ -373,4 +373,25 @@ if (fs.existsSync(distPath)) {
 // Required so the frontend can display images uploaded via POST /tickets/:id/images.
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '1h' }));
 
-app.listen(PORT, () => console.log(`WIPMS backend on :${PORT}`));
+app.listen(PORT, () => {
+  console.log(`WIPMS backend on :${PORT}`);
+  // Retensi otomatis chat (Panji): hapus pesan > retentionMonths setiap 24 jam.
+  // Di-test skip (isTest), di prod berjalan sebagai interval sederhana.
+  if (!process.env.VITEST && process.env.NODE_ENV !== 'test') {
+    (async () => {
+      try {
+        const { getTyped } = await import('./repositories/settings.repository.js');
+        const chatService = (await import('./services/chat.service.js')).default;
+        const runPrune = async () => {
+          try {
+            const months = Number(getTyped('chat.retention_months') ?? 6);
+            const r = await chatService.pruneOldMessages(months);
+            if (r.dmDeleted || r.gmDeleted) console.log(`[chat-retention] hapus ${r.dmDeleted} DM, ${r.gmDeleted} forum (retensi ${months} bln)`);
+          } catch (e) { console.warn('[chat-retention] gagal:', e.message); }
+        };
+        await runPrune(); // jalankan sekali saat start
+        setInterval(runPrune, 24 * 3600 * 1000); // lalu setiap 24 jam
+      } catch { /* setting/repo belum siap — lewati */ }
+    })();
+  }
+});

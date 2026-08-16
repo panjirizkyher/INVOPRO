@@ -40,22 +40,25 @@ export async function listConversations(me) {
     `SELECT DISTINCT
        CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS partner_id
        FROM chat_messages
-      WHERE sender_id = ? OR recipient_id = ?`,
-    [me.id, me.id, me.id],
+      WHERE (sender_id = ? OR recipient_id = ?)
+        AND (hidden_by IS NULL OR hidden_by NOT LIKE ?)`,
+    [me.id, me.id, me.id, `%|${me.id}|%`],
   );
   const out = [];
   for (const p of pairs) {
     const pid = Number(p.partner_id);
     const last = await db.get(
       `SELECT body, created_at FROM chat_messages
-        WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+        WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
+          AND (hidden_by IS NULL OR hidden_by NOT LIKE ?)
         ORDER BY created_at DESC, id DESC LIMIT 1`,
-      [me.id, pid, pid, me.id],
+      [me.id, pid, pid, me.id, `%|${me.id}|%`],
     );
     const unreadRow = await db.get(
       `SELECT COUNT(*) AS c FROM chat_messages
-        WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL`,
-      [me.id, pid],
+        WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL
+          AND (hidden_by IS NULL OR hidden_by NOT LIKE ?)`,
+      [me.id, pid, `%|${me.id}|%`],
     );
     const partner = await db.get('SELECT id, full_name, email FROM users WHERE id = ?', [pid]).catch(() => null);
     out.push({
@@ -71,15 +74,16 @@ export async function listConversations(me) {
   return out;
 }
 
-/** Pesan dengan partner tertentu (terbaru dulu? — tampilkan ascending di FE). */
+/** Pesan dengan partner tertentu (tampilkan ascending di FE). */
 export async function listMessages(me, partnerId, limit = 100) {
   const db = getDb();
   const rows = await db.all(
     `SELECT id, sender_id, recipient_id, body, is_system, read_at, created_at
        FROM chat_messages
-      WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+      WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))
+        AND (hidden_by IS NULL OR hidden_by NOT LIKE ?)
       ORDER BY created_at ASC LIMIT ?`,
-    [me.id, partnerId, partnerId, me.id, Number(limit)],
+    [me.id, partnerId, partnerId, me.id, `%|${me.id}|%`, Number(limit)],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -135,15 +139,16 @@ export async function markRead(me, partnerId) {
 // ---------------------------------------------------------------- general
 
 /** Pesan forum bersama (general chat) — dengan nama pengirim. */
-export async function listGeneralMessages(limit = 100) {
+export async function listGeneralMessages(me, limit = 100) {
   const db = getDb();
   const rows = await db.all(
     `SELECT m.id, m.user_id, m.body, m.created_at,
             u.full_name AS sender_name, u.email AS sender_email
        FROM chat_general_messages m
        LEFT JOIN users u ON u.id = m.user_id
+      WHERE (m.hidden_by IS NULL OR m.hidden_by NOT LIKE ?)
       ORDER BY m.created_at ASC LIMIT ?`,
-    [Number(limit)],
+    [`%|${me?.id}|%`, Number(limit)],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -179,4 +184,55 @@ export async function sendGeneralMessage(me, body) {
   return message;
 }
 
-export default { listChatContacts, listConversations, listMessages, sendMessage, markRead, listGeneralMessages, sendGeneralMessage };
+// ---------------------------------------------------------------- clear
+
+/**
+ * Bersihkan percakapan DM utk diri sendiri (soft delete, Panji):
+ * tandai SEMUA pesan antara me & partner dgn hidden_by += |me.id| —
+ * lawan bicara tetap melihat history-nya sendiri.
+ */
+export async function clearConversation(me, partnerId) {
+  const db = getDb();
+  const tag = `|${me.id}|`;
+  // tambahkan tag ke hidden_by (hindari duplikat)
+  await db.run(
+    `UPDATE chat_messages
+        SET hidden_by = CASE
+          WHEN hidden_by IS NULL THEN ?
+          WHEN hidden_by LIKE ? THEN hidden_by
+          ELSE hidden_by || ?
+        END
+      WHERE ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))`,
+    [tag, `%${tag}%`, tag, me.id, partnerId, partnerId, me.id],
+  );
+  return { ok: true, count: 0 };
+}
+
+/**
+ * Bersihkan forum oleh admin (hard delete, Panji):
+ * hapus pesan forum lama (opsional: hanya > days hari; 0 = semua).
+ */
+export async function clearGeneral(admin, days = 0) {
+  const db = getDb();
+  const keepFrom = days > 0
+    ? new Date(Date.now() - days * 86400000).toISOString().replace('T', ' ').slice(0, 19)
+    : null;
+  if (keepFrom) {
+    const r = await db.run('DELETE FROM chat_general_messages WHERE created_at < ?', [keepFrom]);
+    return { ok: true, deleted: r.changes ?? 0 };
+  }
+  const r = await db.run('DELETE FROM chat_general_messages');
+  return { ok: true, deleted: r.changes ?? 0 };
+}
+
+/** Retensi otomatis: hapus pesan chat > retentionMonths bulan. */
+export async function pruneOldMessages(retentionMonths) {
+  const db = getDb();
+  const cutoff = new Date(Date.now() - retentionMonths * 30 * 86400000)
+    .toISOString().replace('T', ' ').slice(0, 19);
+  const dm = await db.run('DELETE FROM chat_messages WHERE created_at < ?', [cutoff]);
+  const gm = await db.run('DELETE FROM chat_general_messages WHERE created_at < ?', [cutoff]);
+  return { dmDeleted: dm.changes ?? 0, gmDeleted: gm.changes ?? 0 };
+}
+
+export default { listChatContacts, listConversations, listMessages, sendMessage, markRead, listGeneralMessages, sendGeneralMessage, clearConversation, clearGeneral, pruneOldMessages };

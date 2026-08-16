@@ -167,6 +167,11 @@ export const api = {
   chatGeneralMessages: () => request<any[]>('/chat/general/messages'),
   chatGeneralSend: (body: string) =>
     request<any>('/chat/general/messages', { method: 'POST', body: JSON.stringify({ body }) }),
+  // Bersihkan chat (Panji)
+  chatClearDm: (userId: number | string) =>
+    request<any>(`/chat/${userId}/clear`, { method: 'POST' }),
+  chatClearForum: () =>
+    request<any>('/chat/general/clear', { method: 'POST', body: JSON.stringify({}) }),
 
   // ---- Productivity ----
   productivityTransactions: (params: Record<string, string> = {}) => {

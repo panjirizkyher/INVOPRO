@@ -71,4 +71,27 @@ describe('Chat internal (Panji, ala Chatwoot)', () => {
   it('general chat: pesan kosong ditolak', async () => {
     await expect(chatService.sendGeneralMessage({ id: su.id, role_id: su.role_id }, '   ')).rejects.toThrow();
   });
+
+  it('clear DM: soft delete utk diri sendiri, lawan tetap lihat', async () => {
+    await db.run('DELETE FROM chat_messages').catch(() => {});
+    await chatService.sendMessage(suUser(), st.id, 'pesan rahasia a');
+    await chatService.sendMessage(suUser(), st.id, 'pesan rahasia b');
+    // su clear -> su tidak lihat
+    await chatService.clearConversation(suUser(), st.id);
+    const suMsgs = await chatService.listMessages(suUser(), st.id);
+    expect(suMsgs.filter((m) => m.body.startsWith('pesan rahasia'))).toHaveLength(0);
+    // staff tetap lihat
+    const stMsgs = await chatService.listMessages({ id: st.id, role_id: st.role_id }, su.id);
+    expect(stMsgs.filter((m) => m.body.startsWith('pesan rahasia'))).toHaveLength(2);
+  });
+
+  it('clear forum: admin hapus semua', async () => {
+    await db.run('DELETE FROM chat_general_messages').catch(() => {});
+    await chatService.sendGeneralMessage({ id: su.id, role_id: su.role_id, full_name: 'Super User' }, 'forum a');
+    await chatService.sendGeneralMessage({ id: su.id, role_id: su.role_id, full_name: 'Super User' }, 'forum b');
+    const r = await chatService.clearGeneral({ id: su.id }, 0);
+    expect(r.ok).toBe(true);
+    const list = await chatService.listGeneralMessages({ id: su.id });
+    expect(list.filter((m) => m.body.startsWith('forum '))).toHaveLength(0);
+  });
 });
