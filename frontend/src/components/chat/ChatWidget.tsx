@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X, Send, ChevronLeft } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { connectTicketEvents, disconnectTicketEvents } from '../../lib/notify';
+import { connectTicketEvents, disconnectTicketEvents, playChatAlert } from '../../lib/notify';
 
 interface Contact { id: number; full_name: string; email: string; }
 interface Conv { partner_id: number; partner_name: string; partner_email: string; last_body: string | null; last_at: string | null; unread: number; }
@@ -86,6 +86,8 @@ export default function ChatWidget() {
           api.chatMarkRead(m.sender_id).catch(() => {});
           loadConvs();
         } else {
+          // pesan belum dibaca (thread partner tidak terbuka) — TING 1x (Panji)
+          playChatAlert();
           loadConvs(); // unread badge update
         }
       }
@@ -101,6 +103,8 @@ export default function ChatWidget() {
         return [...prev, m];
       });
       if (tab !== 'general' && !isMine) {
+        // pesan forum belum dibaca (tab forum tidak terbuka) — TING 1x (Panji)
+        playChatAlert();
         setGeneralUnread((u) => u + 1);
       } else if (tab === 'general' && !isMine) {
         localStorage.setItem('wipms.generalLast', String(m.id || 0));

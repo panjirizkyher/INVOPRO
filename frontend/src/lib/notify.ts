@@ -43,6 +43,41 @@ export function playTicketAlert() {
   }
 }
 
+/**
+ * Bunyi chat "TING" (Panji): BERBEDA dari tiket — satu nada tinggi tajam
+ * (G6 1568Hz, square, gain 0.95) + harmonic oktaf. Dipanggil SEKALI per
+ * pesan yang belum dibaca (bukan berulang).
+ */
+export function playChatAlert() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    // nada utama TING: G6 1568Hz — tajam & kencang
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 1568;
+    gain.gain.setValueAtTime(0.95, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.4);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.4);
+    // harmonic +1 oktaf (3136Hz) tipis — bikin "TING" lebih cerah
+    const osc2 = audioCtx.createOscillator();
+    const gain2 = audioCtx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.value = 3136;
+    gain2.gain.setValueAtTime(0.35, t0);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+    osc2.connect(gain2).connect(audioCtx.destination);
+    osc2.start(t0);
+    osc2.stop(t0 + 0.3);
+  } catch {
+    /* audio tidak tersedia — pesan tetap tampil */
+  }
+}
+
 /** Connect SSE ke backend; auto-reconnect oleh EventSource bawaan browser. */
 export function connectTicketEvents(token: string | null | undefined, onTicket?: Handler) {
   if (onTicket) handlers.push(onTicket);
