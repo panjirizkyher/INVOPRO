@@ -3,6 +3,7 @@ import { MessageCircle, X, Send, ChevronLeft } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { connectTicketEvents, disconnectTicketEvents, playChatAlert } from '../../lib/notify';
+import EmojiPicker from './EmojiPicker';
 
 interface Contact { id: number; full_name: string; email: string; can_chat?: number | boolean; }
 interface Conv { partner_id: number; partner_name: string; partner_email: string; last_body: string | null; last_at: string | null; unread: number; }
@@ -32,6 +33,7 @@ export default function ChatWidget() {
   const [generalDraft, setGeneralDraft] = useState('');
   const [search, setSearch] = useState('');
   const [sendErr, setSendErr] = useState('');
+  const [emojiFor, setEmojiFor] = useState<'dm' | 'forum' | null>(null);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [generalUnread, setGeneralUnread] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -295,13 +297,29 @@ export default function ChatWidget() {
                 <div ref={generalRef} />
               </div>
               <div className="flex items-center gap-2 border-t border-border p-3">
-                <input
-                  value={generalDraft}
-                  onChange={(e) => setGeneralDraft(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') sendGeneral(); }}
-                  placeholder="Tulis ke forum…"
-                  className="flex-1 rounded-full border border-border bg-muted px-3.5 py-2 text-sm outline-none focus:border-primary"
-                />
+                <div className="relative flex-1">
+                  {emojiFor === 'forum' && (
+                    <EmojiPicker
+                      onPick={(e) => setGeneralDraft((d) => d + e)}
+                      onClose={() => setEmojiFor(null)}
+                    />
+                  )}
+                  <input
+                    value={generalDraft}
+                    onChange={(e) => setGeneralDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') sendGeneral(); }}
+                    placeholder="Tulis ke forum…"
+                    className="w-full rounded-full border border-border bg-muted px-3.5 py-2 pr-9 text-sm outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEmojiFor((v) => (v === 'forum' ? null : 'forum'))}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-lg hover:bg-muted"
+                    aria-label="Pilih emoji forum"
+                  >
+                    😊
+                  </button>
+                </div>
                 <button type="button" onClick={sendGeneral} className="grid size-9 place-items-center rounded-full bg-primary text-white" aria-label="Kirim forum">
                   <Send className="size-4" />
                 </button>
@@ -335,13 +353,29 @@ export default function ChatWidget() {
               </div>
               <div className="flex items-center gap-2 border-t border-border p-3">
                 {sendErr && <p className="mb-0.5 w-full text-center text-[10px] font-semibold text-destructive">{sendErr}</p>}
-                <input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
-                  placeholder="Tulis pesan…"
-                  className="flex-1 rounded-full border border-border bg-muted px-3.5 py-2 text-sm outline-none focus:border-primary"
-                />
+                <div className="relative flex-1">
+                  {emojiFor === 'dm' && (
+                    <EmojiPicker
+                      onPick={(e) => setDraft((d) => d + e)}
+                      onClose={() => setEmojiFor(null)}
+                    />
+                  )}
+                  <input
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
+                    placeholder="Tulis pesan…"
+                    className="w-full rounded-full border border-border bg-muted px-3.5 py-2 pr-9 text-sm outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEmojiFor((v) => (v === 'dm' ? null : 'dm'))}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-lg hover:bg-muted"
+                    aria-label="Pilih emoji"
+                  >
+                    😊
+                  </button>
+                </div>
                 <button type="button" onClick={send} className="grid size-9 place-items-center rounded-full bg-primary text-white" aria-label="Kirim">
                   <Send className="size-4" />
                 </button>
