@@ -4,7 +4,7 @@ import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { connectTicketEvents, disconnectTicketEvents, playChatAlert } from '../../lib/notify';
 
-interface Contact { id: number; full_name: string; email: string; }
+interface Contact { id: number; full_name: string; email: string; can_chat?: number | boolean; }
 interface Conv { partner_id: number; partner_name: string; partner_email: string; last_body: string | null; last_at: string | null; unread: number; }
 interface Msg { id: number; sender_id: number; body: string; is_system: number; created_at: string; }
 
@@ -30,6 +30,8 @@ export default function ChatWidget() {
   const [general, setGeneral] = useState<any[]>([]);
   const [draft, setDraft] = useState('');
   const [generalDraft, setGeneralDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [sendErr, setSendErr] = useState('');
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [generalUnread, setGeneralUnread] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -123,6 +125,7 @@ export default function ChatWidget() {
     setPartner(c);
     setTab('thread');
     setLoading(true);
+    setSendErr('');
     const d = await api.chatMessages(c.id).catch(() => []);
     setMsgs(Array.isArray(d) ? d : []);
     setLoading(false);
@@ -134,14 +137,20 @@ export default function ChatWidget() {
   const send = async () => {
     const t = draft.trim();
     if (!t || !partner) return;
-    setDraft('');
-    const m = await api.chatSend(partner.id, t).catch(() => null);
-    if (m) {
+    setSendErr('');
+    const m = await api.chatSend(partner.id, t).catch((e) => e);
+    if (m && m.id != null) {
+      setDraft('');
       setMsgs((prev) => [...prev, m]);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
       loadConvs();
+    } else {
+      setDraft('');
+      setSendErr((m as any)?.message || 'Gagal mengirim — penerima tidak punya akses chat.');
     }
   };
+
+  const backHome = () => { setTab('conv'); setPartner(null); setSearch(''); setSendErr(''); };
 
   if (!user || !hasPerm('chat:access')) return null;
 
@@ -165,8 +174,8 @@ export default function ChatWidget() {
         <div className="fixed bottom-20 right-5 z-[80] flex h-[480px] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
           {/* Header */}
           <div className="flex items-center gap-2.5 border-b border-border bg-sidebar px-4 py-3 text-sidebar-foreground">
-            {tab === 'thread' && partner && (
-              <button type="button" onClick={() => { setTab('conv'); setPartner(null); }} className="rounded p-1 hover:bg-sidebar-accent/60" aria-label="Kembali">
+            {tab !== 'conv' && (
+              <button type="button" onClick={backHome} className="rounded p-1 hover:bg-sidebar-accent/60" aria-label="Kembali ke percakapan">
                 <ChevronLeft className="size-4" />
               </button>
             )}
@@ -222,19 +231,37 @@ export default function ChatWidget() {
           )}
 
           {tab === 'contact' && (
-            <div className="flex-1 overflow-y-auto">
-              <p className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Kontak ({contacts.length})</p>
-              {contacts.map((c) => (
-                <button key={c.id} type="button" onClick={() => openThread(c)} className="flex w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left hover:bg-muted/50">
-                  <div className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                    {String(c.full_name || '?').slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{c.full_name}</p>
-                    <p className="truncate text-[11px] text-muted-foreground">{c.email}</p>
-                  </div>
-                </button>
-              ))}
+            <div className="flex flex-1 flex-col overflow-hidden">
+              <div className="border-b border-border p-2.5">
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari user…"
+                  className="w-full rounded-full border border-border bg-muted px-3.5 py-1.5 text-sm outline-none focus:border-primary"
+                />
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <p className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Kontak ({contacts.length})</p>
+                {contacts
+                  .filter((c) => !search || (c.full_name || '').toLowerCase().includes(search.toLowerCase()) || (c.email || '').toLowerCase().includes(search.toLowerCase()))
+                  .map((c) => (
+                    <button key={c.id} type="button" onClick={() => openThread(c)} className="flex w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left hover:bg-muted/50">
+                      <div className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                        {String(c.full_name || '?').slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{c.full_name}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{c.email}</p>
+                      </div>
+                      {c.can_chat ? (
+                        <span className="shrink-0 rounded-full bg-success/12 px-2 py-0.5 text-[9px] font-bold uppercase text-success">Akses</span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">Tanpa akses</span>
+                      )}
+                    </button>
+                  ))}
+                {contacts.length === 0 && <p className="py-10 text-center text-xs text-muted-foreground">Tidak ada user terdaftar.</p>}
+              </div>
             </div>
           )}
 
@@ -307,6 +334,7 @@ export default function ChatWidget() {
                 <div ref={bottomRef} />
               </div>
               <div className="flex items-center gap-2 border-t border-border p-3">
+                {sendErr && <p className="mb-0.5 w-full text-center text-[10px] font-semibold text-destructive">{sendErr}</p>}
                 <input
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}

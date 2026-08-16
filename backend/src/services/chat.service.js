@@ -12,7 +12,7 @@ function now() {
   return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
-/** User dengan perm chat:access (role base + per-user override). */
+/** Semua user aktif terdaftar + flag can_chat (punya perm chat:access). */
 export async function listChatContacts(me) {
   const db = getDb();
   const all = await db.all(
@@ -22,9 +22,12 @@ export async function listChatContacts(me) {
   for (const u of all) {
     if (u.id === me.id) continue;
     const perms = await getPermissions(u.role_id, u.id);
-    if (perms.has('chat:access')) {
-      out.push({ id: u.id, full_name: u.full_name, email: u.email });
-    }
+    out.push({
+      id: u.id,
+      full_name: u.full_name,
+      email: u.email,
+      can_chat: perms.has('chat:access') ? 1 : 0,
+    });
   }
   return out;
 }
