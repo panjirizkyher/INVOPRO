@@ -155,6 +155,15 @@ export const api = {
   // Dashboard operasional (Panji) — ringkasan lengkap ala Lovable
   operationalDashboard: () => request<any>('/dashboard/operational'),
 
+  // ---- Chat internal (Panji, ala Chatwoot) ----
+  chatContacts: () => request<any[]>('/chat/contacts'),
+  chatConversations: () => request<any[]>('/chat/conversations'),
+  chatMessages: (userId: number | string) => request<any[]>(`/chat/${userId}/messages`),
+  chatSend: (userId: number | string, body: string) =>
+    request<any>(`/chat/${userId}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
+  chatMarkRead: (userId: number | string) =>
+    request<any>(`/chat/${userId}/read`, { method: 'POST' }),
+
   // ---- Productivity ----
   productivityTransactions: (params: Record<string, string> = {}) => {
     const qs = new URLSearchParams(params).toString();

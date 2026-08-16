@@ -23,6 +23,7 @@ import { useAuth } from './context/AuthContext';
 import { connectTicketEvents, disconnectTicketEvents } from './lib/notify';
 import TicketToast from './components/notifications/TicketToast';
 import ChangePasswordModal from './components/auth/ChangePasswordModal';
+import ChatWidget from './components/chat/ChatWidget';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { Button } from './components/ui/button';
@@ -232,6 +233,9 @@ function Shell() {
 
       {/* Modal ganti password sendiri (Panji) */}
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+
+      {/* Floating chat internal (Panji, ala Chatwoot) */}
+      <ChatWidget />
     </>
   );
 }

@@ -53,13 +53,23 @@ export function broadcastTicket(ticket) {
     created_at: ticket.created_at,
     reporter_name: ticket.reporter_name ?? null,
   });
+  writeAll('ticket-new', payload);
+}
+
+/** Broadcast a `chat-message` event — semua klien terima, FE filter by recipient. */
+export function broadcastChat(message) {
+  if (!clients.size) return;
+  writeAll('chat-message', JSON.stringify(message));
+}
+
+function writeAll(event, payload) {
   for (const res of clients) {
     try {
-      res.write(`event: ticket-new\ndata: ${payload}\n\n`);
+      res.write(`event: ${event}\ndata: ${payload}\n\n`);
     } catch {
       clients.delete(res);
     }
   }
 }
 
-export default { verifySseToken, addClient, broadcastTicket };
+export default { verifySseToken, addClient, broadcastTicket, broadcastChat };

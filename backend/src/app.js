@@ -16,6 +16,7 @@ import ticketRoutes from './routes/ticket.routes.js';
 import productivityRoutes from './routes/productivity.routes.js';
 import kpiRoutes from './routes/kpi.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
+import chatRoutes from './routes/chat.routes.js';
 import masterRoutes from './routes/master.routes.js';
 import importRoutes from './routes/import.routes.js';
 import exportRoutes from './routes/export.routes.js';
@@ -78,6 +79,7 @@ export function createApp({ withAliases = true, withCatchAll = true } = {}) {
   v1.use('/productivity', productivityRoutes);
   v1.use('/kpi', kpiRoutes);
   v1.use('/dashboard', dashboardRoutes);
+  v1.use('/chat', chatRoutes);
   v1.use('/master-data', masterRoutes);
   v1.use('/import', importRoutes);
   v1.use('/export', exportRoutes);

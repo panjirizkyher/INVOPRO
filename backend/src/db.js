@@ -380,5 +380,22 @@ CREATE TABLE IF NOT EXISTS user_permissions (
 );
 `);
 
+// ---- CHAT INTERNAL (Panji, ala Chatwoot): pesan 1:1 antar user ----
+db.exec(`
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id INTEGER NOT NULL,
+  recipient_id INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  is_system INTEGER DEFAULT 0,
+  read_at TEXT,
+  created_at TEXT,
+  FOREIGN KEY (sender_id) REFERENCES users(id),
+  FOREIGN KEY (recipient_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (sender_id, recipient_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_recipient ON chat_messages (recipient_id, read_at);
+`);
+
 export default db;
 export { DB_PATH };
