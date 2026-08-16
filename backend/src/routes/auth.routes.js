@@ -28,5 +28,7 @@ const loginLimiter = rateLimit({
 router.post('/login', loginLimiter, validate(loginSchema), ctrl.login);
 router.post('/logout', authenticate, ctrl.logout);
 router.get('/me', authenticate, ctrl.me);
+// Ganti password sendiri (Panji) — user dibuat dgn password default, bisa diganti sendiri.
+router.post('/change-password', authenticate, ctrl.changePassword);
 
 export default router;

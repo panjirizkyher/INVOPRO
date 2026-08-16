@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   FileText,
   Inbox,
+  KeyRound,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -21,6 +22,7 @@ import {
 import { useAuth } from './context/AuthContext';
 import { connectTicketEvents, disconnectTicketEvents } from './lib/notify';
 import TicketToast from './components/notifications/TicketToast';
+import ChangePasswordModal from './components/auth/ChangePasswordModal';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { Button } from './components/ui/button';
@@ -75,6 +77,8 @@ function Shell() {
   // notifikasi ticket baru (SSE)
   const [toast, setToast] = useState<any>(null);
   const toastId = useRef(0);
+  // modal ganti password sendiri (Panji)
+  const [pwOpen, setPwOpen] = useState(false);
 
   useEffect(() => { normalizeInitialRoute(); }, []);
 
@@ -139,8 +143,15 @@ function Shell() {
           <p className="truncate text-sm font-semibold">{user.full_name || user.email}</p>
           <p className="truncate text-[11px] opacity-60">{user.email}</p>
           <span className="mt-2 inline-flex items-center rounded-full bg-sidebar-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sidebar-primary-foreground">
-            {user.role}
+            {user.role_name || user.role_label || user.role || '—'}
           </span>
+          <button
+            type="button"
+            onClick={() => setPwOpen(true)}
+            className="mt-2 flex w-full items-center gap-1.5 rounded-md border border-sidebar-primary/30 px-2 py-1 text-[11px] font-semibold text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60"
+          >
+            <KeyRound className="size-3" /> Ganti Password
+          </button>
         </div>
       </div>
     </div>
@@ -218,6 +229,9 @@ function Shell() {
           onClose={() => setToast(null)}
         />
       )}
+
+      {/* Modal ganti password sendiri (Panji) */}
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
     </>
   );
 }

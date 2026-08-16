@@ -78,6 +78,8 @@ export interface AuthUser {
   email: string;
   full_name?: string;
   role?: string;
+  role_name?: string;
+  role_label?: string;
   role_id?: number;
   permissions?: string[];
 }
@@ -94,6 +96,11 @@ export const api = {
     request<LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => request<{ success: boolean }>('/auth/logout', { method: 'POST' }),
   me: () => request<MeResponse>('/auth/me'),
+  changePassword: (old_password: string, new_password: string) =>
+    request<{ success: boolean }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ old_password, new_password }),
+    }),
 
   // ---- Tickets ----
   listTickets: (params: Record<string, string | number> = {}) => {
