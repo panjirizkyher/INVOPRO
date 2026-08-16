@@ -71,7 +71,8 @@ export default function ChatWidget() {
     setGeneralDraft('');
     const m = await api.chatGeneralSend(t).catch(() => null);
     if (m) {
-      setGeneral((prev) => [...prev, m]);
+      // guard id: SSE broadcast sudah menambah pesan ini — jangan dobel (Panji)
+      setGeneral((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
       setGeneralUnread(0);
       localStorage.setItem('wipms.generalLast', String(m.id || 0));
       setTimeout(() => generalRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -143,7 +144,9 @@ export default function ChatWidget() {
     const m = await api.chatSend(partner.id, t).catch((e) => e);
     if (m && m.id != null) {
       setDraft('');
-      setMsgs((prev) => [...prev, m]);
+      // guard id: SSE broadcast (ke semua klien termasuk pengirim) sudah
+      // menambah pesan ini — jangan tambah dua kali (Panji: duplikat)
+      setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
       loadConvs();
     } else {
