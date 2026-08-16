@@ -22,15 +22,19 @@ function fmtDay(ts: string | null) {
 export default function ChatWidget() {
   const { user, hasPerm, token } = useAuth();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'conv' | 'contact' | 'thread'>('conv');
+  const [tab, setTab] = useState<'conv' | 'contact' | 'thread' | 'general'>('conv');
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [convs, setConvs] = useState<Conv[]>([]);
   const [partner, setPartner] = useState<Contact | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [general, setGeneral] = useState<any[]>([]);
   const [draft, setDraft] = useState('');
+  const [generalDraft, setGeneralDraft] = useState('');
   const [unreadTotal, setUnreadTotal] = useState(0);
+  const [generalUnread, setGeneralUnread] = useState(0);
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const generalRef = useRef<HTMLDivElement | null>(null);
 
   const loadConvs = () => {
     api.chatConversations().then((d) => {
@@ -41,6 +45,34 @@ export default function ChatWidget() {
   };
 
   useEffect(() => { loadConvs(); }, []);
+
+  const loadGeneral = () => {
+    api.chatGeneralMessages().then((d) => {
+      const arr = Array.isArray(d) ? d : [];
+      setGeneral(arr);
+      setGeneralUnread(0);
+      localStorage.setItem('wipms.generalLast', String(arr.length ? arr[arr.length - 1].id : 0));
+      setTimeout(() => generalRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }).catch(() => {});
+  };
+
+  const openGeneral = () => {
+    setTab('general');
+    loadGeneral();
+  };
+
+  const sendGeneral = async () => {
+    const t = generalDraft.trim();
+    if (!t) return;
+    setGeneralDraft('');
+    const m = await api.chatGeneralSend(t).catch(() => null);
+    if (m) {
+      setGeneral((prev) => [...prev, m]);
+      setGeneralUnread(0);
+      localStorage.setItem('wipms.generalLast', String(m.id || 0));
+      setTimeout(() => generalRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    }
+  };
 
   // SSE: terima chat-message real-time
   useEffect(() => {
@@ -59,8 +91,29 @@ export default function ChatWidget() {
       }
     };
     window.addEventListener('invopro:chat-message', onChat);
-    return () => window.removeEventListener('invopro:chat-message', onChat);
-  }, [user, open, partner]);
+    const onGeneral = (e: Event) => {
+      const m = (e as CustomEvent).detail as any;
+      if (!m) return;
+      const last = Number(localStorage.getItem('wipms.generalLast') || 0);
+      const isMine = m.user_id === user.id;
+      setGeneral((prev) => {
+        if (prev.some((x) => x.id === m.id)) return prev;
+        return [...prev, m];
+      });
+      if (tab !== 'general' && !isMine) {
+        setGeneralUnread((u) => u + 1);
+      } else if (tab === 'general' && !isMine) {
+        localStorage.setItem('wipms.generalLast', String(m.id || 0));
+        setTimeout(() => generalRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+      }
+      void last;
+    };
+    window.addEventListener('invopro:chat-general', onGeneral);
+    return () => {
+      window.removeEventListener('invopro:chat-message', onChat);
+      window.removeEventListener('invopro:chat-general', onGeneral);
+    };
+  }, [user, open, partner, tab]);
 
   const openThread = async (c: Contact) => {
     setPartner(c);
@@ -123,9 +176,17 @@ export default function ChatWidget() {
               </p>
             </div>
             {tab === 'conv' && (
-              <button type="button" onClick={() => { setTab('contact'); api.chatContacts().then((d) => setContacts(Array.isArray(d) ? d : [])).catch(() => {}); }} className="rounded-md border border-sidebar-primary/40 px-2 py-1 text-[11px] font-semibold hover:bg-sidebar-accent/60">
-                + Kontak
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={openGeneral} className="relative rounded-md border border-sidebar-primary/40 px-2 py-1 text-[11px] font-semibold hover:bg-sidebar-accent/60">
+                  Forum
+                  {generalUnread > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-destructive text-[9px] font-bold text-white">{generalUnread}</span>
+                  )}
+                </button>
+                <button type="button" onClick={() => { setTab('contact'); api.chatContacts().then((d) => setContacts(Array.isArray(d) ? d : [])).catch(() => {}); }} className="rounded-md border border-sidebar-primary/40 px-2 py-1 text-[11px] font-semibold hover:bg-sidebar-accent/60">
+                  + Kontak
+                </button>
+              </div>
             )}
           </div>
 
@@ -171,6 +232,50 @@ export default function ChatWidget() {
                 </button>
               ))}
             </div>
+          )}
+
+          {tab === 'general' && (
+            <>
+              <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                <p className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Forum Bersama — semua user dengan akses
+                </p>
+                {general.length === 0 && <p className="py-10 text-center text-xs text-muted-foreground">Belum ada pesan di forum. Mulai diskusi!</p>}
+                {general.map((m, i) => {
+                  const mine = m.user_id === user.id;
+                  const showDay = i === 0 || fmtDay(general[i - 1]?.created_at) !== fmtDay(m.created_at);
+                  return (
+                    <div key={m.id}>
+                      {showDay && <p className="my-2 text-center text-[10px] text-muted-foreground">{fmtDay(m.created_at)}</p>}
+                      <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${mine ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted'}`}>
+                          {!mine && (
+                            <p className="mb-0.5 text-[10px] font-bold text-primary">{m.sender_name}</p>
+                          )}
+                          <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                          <p className={`mt-0.5 text-right text-[9px] ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
+                            {fmtTime(m.created_at)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={generalRef} />
+              </div>
+              <div className="flex items-center gap-2 border-t border-border p-3">
+                <input
+                  value={generalDraft}
+                  onChange={(e) => setGeneralDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') sendGeneral(); }}
+                  placeholder="Tulis ke forum…"
+                  className="flex-1 rounded-full border border-border bg-muted px-3.5 py-2 text-sm outline-none focus:border-primary"
+                />
+                <button type="button" onClick={sendGeneral} className="grid size-9 place-items-center rounded-full bg-primary text-white" aria-label="Kirim forum">
+                  <Send className="size-4" />
+                </button>
+              </div>
+            </>
           )}
 
           {tab === 'thread' && partner && (

@@ -63,6 +63,12 @@ export function connectTicketEvents(token: string | null | undefined, onTicket?:
         window.dispatchEvent(new CustomEvent('invopro:chat-message', { detail: m }));
       } catch { /* ignore malformed */ }
     });
+    es.addEventListener('chat-general', (ev: MessageEvent) => {
+      try {
+        const m = JSON.parse(ev.data);
+        window.dispatchEvent(new CustomEvent('invopro:chat-general', { detail: m }));
+      } catch { /* ignore malformed */ }
+    });
     es.onerror = () => { /* EventSource auto-reconnects */ };
   } catch {
     /* SSE tidak tersedia — app tetap jalan, polling/refresh manual saja */

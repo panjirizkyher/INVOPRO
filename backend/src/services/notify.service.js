@@ -62,6 +62,12 @@ export function broadcastChat(message) {
   writeAll('chat-message', JSON.stringify(message));
 }
 
+/** Broadcast a `chat-general` event — pesan forum bersama untuk semua klien. */
+export function broadcastGeneral(message) {
+  if (!clients.size) return;
+  writeAll('chat-general', JSON.stringify(message));
+}
+
 function writeAll(event, payload) {
   for (const res of clients) {
     try {
@@ -72,4 +78,4 @@ function writeAll(event, payload) {
   }
 }
 
-export default { verifySseToken, addClient, broadcastTicket, broadcastChat };
+export default { verifySseToken, addClient, broadcastTicket, broadcastChat, broadcastGeneral };

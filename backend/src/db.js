@@ -397,5 +397,17 @@ CREATE INDEX IF NOT EXISTS idx_chat_pair ON chat_messages (sender_id, recipient_
 CREATE INDEX IF NOT EXISTS idx_chat_recipient ON chat_messages (recipient_id, read_at);
 `);
 
+// ---- GENERAL CHAT / FORUM (Panji): semua user dgn chat:access, satu forum ----
+db.exec(`
+CREATE TABLE IF NOT EXISTS chat_general_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_general_created ON chat_general_messages (created_at);
+`);
+
 export default db;
 export { DB_PATH };

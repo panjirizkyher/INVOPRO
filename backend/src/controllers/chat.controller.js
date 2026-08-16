@@ -21,4 +21,12 @@ export const read = asyncHandler(async (req, res) =>
   ok(res, await chatService.markRead(req.user, Number(req.params.userId)))
 );
 
-export default { contacts, conversations, messages, send, read };
+export const generalMessages = asyncHandler(async (req, res) =>
+  ok(res, await chatService.listGeneralMessages())
+);
+
+export const generalSend = asyncHandler(async (req, res) =>
+  ok(res, await chatService.sendGeneralMessage(req.user, req.body?.body))
+);
+
+export default { contacts, conversations, messages, send, read, generalMessages, generalSend };

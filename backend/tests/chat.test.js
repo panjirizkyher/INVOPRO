@@ -25,6 +25,7 @@ describe('Chat internal (Panji, ala Chatwoot)', () => {
 
   afterAll(async () => {
     await db.run('DELETE FROM chat_messages').catch(() => {});
+    await db.run('DELETE FROM chat_general_messages').catch(() => {});
     // cleanup: hapus grant chat:access yg saya tambahkan (jangan bocor ke test lain)
     await db.run('DELETE FROM user_permissions WHERE user_id=?', [st.id]).catch(() => {});
   });
@@ -56,5 +57,18 @@ describe('Chat internal (Panji, ala Chatwoot)', () => {
 
   it('pesan kosong ditolak', async () => {
     await expect(chatService.sendMessage(suUser(), st.id, '   ')).rejects.toThrow();
+  });
+
+  it('general chat: kirim + list + nama pengirim', async () => {
+    await db.run('DELETE FROM chat_general_messages').catch(() => {});
+    const m = await chatService.sendGeneralMessage({ id: su.id, role_id: su.role_id, full_name: 'Super User' }, 'Halo forum!');
+    expect(m.body).toBe('Halo forum!');
+    expect(m.sender_name).toBe('Super User');
+    const list = await chatService.listGeneralMessages();
+    expect(list.some((x) => x.body === 'Halo forum!' && x.sender_name === 'Super User')).toBe(true);
+  });
+
+  it('general chat: pesan kosong ditolak', async () => {
+    await expect(chatService.sendGeneralMessage({ id: su.id, role_id: su.role_id }, '   ')).rejects.toThrow();
   });
 });

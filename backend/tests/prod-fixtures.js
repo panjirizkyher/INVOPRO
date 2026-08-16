@@ -100,6 +100,8 @@ export async function seedProductivityDb() {
   await db.run('DELETE FROM master_report_types');
   await db.run('DELETE FROM master_departments');
   await db.run('DELETE FROM sla_config');
+  await db.run('DELETE FROM chat_general_messages'); // FK anak dari users — hapus dulu
+  await db.run('DELETE FROM chat_messages');
   await db.run('DELETE FROM items');
   await db.run('DELETE FROM bins');
   await db.run('DELETE FROM racks');

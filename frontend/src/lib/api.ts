@@ -163,6 +163,10 @@ export const api = {
     request<any>(`/chat/${userId}/messages`, { method: 'POST', body: JSON.stringify({ body }) }),
   chatMarkRead: (userId: number | string) =>
     request<any>(`/chat/${userId}/read`, { method: 'POST' }),
+  // General chat / forum bersama
+  chatGeneralMessages: () => request<any[]>('/chat/general/messages'),
+  chatGeneralSend: (body: string) =>
+    request<any>('/chat/general/messages', { method: 'POST', body: JSON.stringify({ body }) }),
 
   // ---- Productivity ----
   productivityTransactions: (params: Record<string, string> = {}) => {

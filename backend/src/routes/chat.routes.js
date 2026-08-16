@@ -9,6 +9,8 @@ const router = Router();
 router.use(authenticate, requirePerm('chat:access'));
 router.get('/contacts', ctrl.contacts);
 router.get('/conversations', ctrl.conversations);
+router.get('/general/messages', ctrl.generalMessages);
+router.post('/general/messages', ctrl.generalSend);
 router.get('/:userId/messages', ctrl.messages);
 router.post('/:userId/messages', ctrl.send);
 router.post('/:userId/read', ctrl.read);

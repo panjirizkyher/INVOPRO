@@ -129,4 +129,51 @@ export async function markRead(me, partnerId) {
   return { ok: true };
 }
 
-export default { listChatContacts, listConversations, listMessages, sendMessage, markRead };
+// ---------------------------------------------------------------- general
+
+/** Pesan forum bersama (general chat) — dengan nama pengirim. */
+export async function listGeneralMessages(limit = 100) {
+  const db = getDb();
+  const rows = await db.all(
+    `SELECT m.id, m.user_id, m.body, m.created_at,
+            u.full_name AS sender_name, u.email AS sender_email
+       FROM chat_general_messages m
+       LEFT JOIN users u ON u.id = m.user_id
+      ORDER BY m.created_at ASC LIMIT ?`,
+    [Number(limit)],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    user_id: r.user_id,
+    body: r.body,
+    created_at: r.created_at,
+    sender_name: r.sender_name ?? `User ${r.user_id}`,
+    sender_email: r.sender_email ?? '',
+  }));
+}
+
+/** Kirim pesan ke forum bersama. */
+export async function sendGeneralMessage(me, body) {
+  const db = getDb();
+  const text = String(body ?? '').trim();
+  if (!text) throw new ValidationError('Pesan tidak boleh kosong.');
+  if (text.length > 2000) throw new ValidationError('Pesan maksimal 2000 karakter.');
+  const ts = now();
+  const info = await db.run(
+    'INSERT INTO chat_general_messages (user_id, body, created_at) VALUES (?,?,?)',
+    [me.id, text, ts],
+  );
+  const id = info.lastId ?? info.lastInsertRowid ?? null;
+  const message = {
+    id,
+    user_id: me.id,
+    body: text,
+    created_at: ts,
+    sender_name: me.full_name ?? me.email ?? `User ${me.id}`,
+    sender_email: me.email ?? '',
+  };
+  notifyService.broadcastGeneral(message);
+  return message;
+}
+
+export default { listChatContacts, listConversations, listMessages, sendMessage, markRead, listGeneralMessages, sendGeneralMessage };
