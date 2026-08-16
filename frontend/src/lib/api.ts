@@ -152,6 +152,8 @@ export const api = {
     const qs = new URLSearchParams(params).toString();
     return request<any>(`/kpi/leaderboard${qs ? `?${qs}` : ''}`);
   },
+  // Dashboard operasional (Panji) — ringkasan lengkap ala Lovable
+  operationalDashboard: () => request<any>('/dashboard/operational'),
 
   // ---- Productivity ----
   productivityTransactions: (params: Record<string, string> = {}) => {
