@@ -8,6 +8,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { RoleBadge } from '../Badges';
 import PermissionMatrixModal from './PermissionMatrixModal';
+import { Trash2 } from 'lucide-react';
 
 // Gate G / P-2: User Management — admin creates users (no self-registration),
 // assigns roles, activates/deactivates. RBAC enforced server-side (user:manage).
@@ -104,6 +105,19 @@ export default function TeamView() {
   const [nikDraft, setNikDraft] = useState('');
   // permission matrix modal state
   const [permUser, setPermUser] = useState<any>(null);
+
+  // Hapus user (Panji) — hanya jika tanpa riwayat data
+  const removeUser = async (u: any) => {
+    setErr(null); setMsg(null);
+    if (!window.confirm(`Hapus user "${u.full_name}" (${u.email})? Hanya bisa jika user tidak memiliki riwayat data (tiket/chat/produktivitas).`)) return;
+    try {
+      await api.deleteUser(u.id);
+      setMsg('User dihapus');
+      await load();
+    } catch (e: any) {
+      setErr(e?.message || 'Gagal menghapus user');
+    }
+  };
 
   const saveNik = async (id: number) => {
     setErr(null); setMsg(null);
@@ -250,6 +264,14 @@ export default function TeamView() {
                       onClick={() => toggleActive(u.id, !u.is_active)}
                     >
                       {u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-destructive hover:underline"
+                      onClick={() => removeUser(u)}
+                      title="Hapus user (hanya jika tanpa riwayat)"
+                    >
+                      <Trash2 className="size-3.5" /> Hapus
                     </button>
                   </div>
                 </td>

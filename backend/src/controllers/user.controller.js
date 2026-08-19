@@ -1,9 +1,10 @@
 import { ok, created, asyncHandler } from '../utils/response.js';
-import { ValidationError } from '../utils/errors.js';
+import { ValidationError, NotFoundError } from '../utils/errors.js';
 import { getDb } from '../db/adapter.js';
 import userRepo from '../repositories/user.repository.js';
 import { invalidatePermissionCache } from '../middleware/rbac.middleware.js';
 import bcrypt from 'bcryptjs';
+import auditRepo from '../repositories/audit.repository.js';
 
 const db = getDb();
 
@@ -102,4 +103,30 @@ export const setPermissions = asyncHandler(async (req, res) => {
   return ok(res, { permissions: merged, count: merged.length });
 });
 
-export default { list, getOne, create, update, setRole, getPermissions, setPermissions, listRoles, listOptions };
+export const remove = asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (id === req.user.id) {
+    throw new ValidationError('Tidak dapat menghapus akun sendiri.');
+  }
+  const target = await userRepo.findById(id);
+  if (!target) throw new NotFoundError('User tidak ditemukan.');
+  const r = await userRepo.deleteUser(id);
+  if (!r.ok) {
+    // user punya riwayat — sarankan nonaktifkan (Panji: data historis aman)
+    throw new ValidationError(
+      `User memiliki riwayat data (${r.refs.join(', ')}). Tidak dapat dihapus — gunakan Nonaktifkan.`,
+    );
+  }
+  await auditRepo.insertAudit({
+    userId: req.user.id,
+    action: 'DELETE_USER',
+    entity: 'users',
+    entityId: id,
+    changes: { email: target.email },
+    ip: req.ip,
+  });
+  invalidatePermissionCache();
+  return ok(res, { ok: true });
+});
+
+export default { list, getOne, create, update, setRole, getPermissions, setPermissions, remove, listRoles, listOptions };

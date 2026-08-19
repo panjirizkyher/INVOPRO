@@ -15,4 +15,6 @@ router.put('/:id', requirePerm('user:manage'), ctrl.update);
 router.put('/:id/role', requirePerm('user:manage'), ctrl.setRole);
 router.get('/:id/permissions', requirePerm('user:manage'), ctrl.getPermissions);
 router.put('/:id/permissions', requirePerm('user:manage'), ctrl.setPermissions);
+// Hapus user (Panji) — hanya jika tanpa riwayat data
+router.delete('/:id', requirePerm('user:manage'), ctrl.remove);
 export default router;

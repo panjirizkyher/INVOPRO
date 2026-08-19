@@ -102,6 +102,37 @@ export async function countUsers() {
   return (await getDb().get('SELECT COUNT(*) AS c FROM users')).c;
 }
 
+/**
+ * Hapus user (Panji) — HANYA jika user tidak punya riwayat data.
+ * Cek referensi FK: tickets, productivity, audit, chat, laporan, uploads.
+ * Return { refs: string[] } jika ada referensi (tidak boleh hard delete).
+ */
+export async function deleteUser(userId) {
+  const db = getDb();
+  const refs = [];
+  const check = async (table, label) => {
+    const r = await db.get(`SELECT COUNT(*) AS c FROM ${table} WHERE user_id = ?`, [userId]).catch(() => null);
+    if (r && Number(r.c) > 0) refs.push(label);
+  };
+  const checkTicket = async (col, label) => {
+    const r = await db.get(`SELECT COUNT(*) AS c FROM tickets WHERE ${col} = ?`, [userId]).catch(() => null);
+    if (r && Number(r.c) > 0) refs.push(label);
+  };
+  await checkTicket('reporter_id', 'tiket yang dibuat');
+  await checkTicket('pic_id', 'tiket yang dikerjakan');
+  await check('productivity_transactions', 'riwayat produktivitas');
+  await check('audit_logs', 'riwayat audit');
+  await check('chat_messages', 'pesan chat');
+  await check('chat_general_messages', 'pesan forum');
+  await check('daily_reports', 'laporan harian');
+  await check('ticket_images', 'lampiran tiket');
+  if (refs.length) return { ok: false, refs };
+  // bersih: hapus override permission + user
+  await db.run('DELETE FROM user_permissions WHERE user_id = ?', [userId]);
+  await db.run('DELETE FROM users WHERE id = ?', [userId]);
+  return { ok: true };
+}
+
 export async function listUserOptions() {
   return getDb().all(
     `SELECT u.id, u.email, u.full_name, u.employee_id, r.name AS role_name
@@ -121,5 +152,6 @@ export default {
   replaceUserPermissions,
   listUsers,
   countUsers,
+  deleteUser,
   listUserOptions,
 };
