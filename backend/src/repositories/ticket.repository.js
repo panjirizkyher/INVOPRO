@@ -36,11 +36,15 @@ export async function findRawById(id) {
   return getDb().get('SELECT * FROM tickets WHERE id = ?', [id]);
 }
 
-export async function list({ scopeUserId = null, statusId = null, limit = 50, offset = 0 } = {}) {
+export async function list({ scopeUserId = null, statusId = null, limit = 50, offset = 0, includeDone = false } = {}) {
   const where = [];
   const params = [];
   if (scopeUserId !== null) {
-    where.push('(t.reporter_id = ? OR t.pic_id = ?)');
+    // warehouse_user (view_own saja): lihat tiket miliknya + semua yang SELESAI
+    // (Panji) — status DONE = 4
+    where.push(includeDone
+      ? '(t.reporter_id = ? OR t.pic_id = ? OR t.status_id = 4)'
+      : '(t.reporter_id = ? OR t.pic_id = ?)');
     params.push(scopeUserId, scopeUserId);
   }
   if (statusId !== null) {

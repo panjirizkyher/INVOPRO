@@ -11,7 +11,9 @@ import { StatusBadge, PriorityBadge, SlaBadge } from '../Badges';
 import { cn } from '@/lib/utils';
 
 type Tab = 'all' | 'available' | 'mine' | 'done';
-const TABS: Tab[] = ['all', 'available', 'mine', 'done'];
+// warehouse_user (tanpa ticket:claim) tidak melihat Tugas Tersedia/Saya —
+// hanya Semua + Selesai (Pantau status & hasil kerja staff — Panji)
+const FULL_TABS: Tab[] = ['all', 'available', 'mine', 'done'];
 const STATUSES = ['open', 'process', 'done'] as const;
 const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 const selectClass =
@@ -277,7 +279,7 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
       </header>
 
       <div className="flex flex-wrap gap-2">
-        {TABS.map((x) => (
+        {(hasPerm('ticket:claim') ? FULL_TABS : (['all', 'done'] as Tab[])).map((x) => (
           <button
             key={x}
             onClick={() => setTab(x)}

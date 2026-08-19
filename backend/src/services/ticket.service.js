@@ -46,10 +46,14 @@ async function getTicketOr404(id) {
 // ---------------------------------------------------------------- list/detail
 
 export async function listTickets(user, { page = 1, perPage = 50 } = {}) {
-  const viewAll = (await getPermissions(user.role_id, user.id)).has('ticket:view_all');
+  const perms = await getPermissions(user.role_id, user.id);
+  const viewAll = perms.has('ticket:view_all');
   const offset = (page - 1) * perPage;
   const { rows, total } = await ticketRepo.list({
     scopeUserId: viewAll ? null : user.id,
+    // non-view_all (mis. warehouse_user): sertakan SEMUA tiket berstatus
+    // SELESAI agar bisa memantau hasil kerja inventory staff (Panji)
+    includeDone: !viewAll,
     limit: perPage,
     offset,
   });
@@ -59,10 +63,13 @@ export async function listTickets(user, { page = 1, perPage = 50 } = {}) {
 export async function getTicketDetail(user, id) {
   const ticket = await getTicketOr404(id);
 
-  // Object-level authorization: without *** you may only see your own.
+  // Object-level authorization: tanpa view_all hanya boleh lihat tiket milik
+  // sendiri ATAU tiket berstatus SELESAI (warehouse_user pantau hasil kerja
+  // staff + lihat komentar balasan — Panji).
   if (!((await getPermissions(user.role_id, user.id)).has('ticket:view_all'))) {
     const own = ticket.reporter_id === user.id || ticket.pic_id === user.id;
-    if (!own) {
+    const done = Number(ticket.status_id) === 4;
+    if (!own && !done) {
       throw new AuthorizationError('Anda tidak memiliki akses ke ticket ini.');
     }
   }
