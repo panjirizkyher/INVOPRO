@@ -10,9 +10,9 @@
 | Aset | Lokasi utama | Lokasi cadangan |
 |---|---|---|
 | Kode aplikasi (BE+FE) | VPS `/opt/wipms` | **GitHub private** `panjirizkyher/INVOPRO` (branch `main`) + PC Panji `C:/Users/USER/wipms` |
-| Database (PostgreSQL) | VPS `/opt/wipms/backups/wipms-*.sql.gz` (harian 02:00) | **PC Panji** `C:/Users/USER/wipms-backups/<tanggal>/` (harian 03:30) |
+| Database (PostgreSQL) | VPS `/opt/wipms/backups/wipms-*.sql.gz` (harian 02:00) | **PC Panji** `C:/Users/USER/wipms-backups/<tanggal>/` (harian 03:30) + **GitHub** `backups/db/wipms-latest.sql.gz` (harian 03:30) |
 | Uploads (gambar/xlsx lampiran) | VPS `/opt/wipms/backend/uploads` | **PC Panji** `C:/Users/USER/wipms-backups/<tanggal>/uploads-*.tar.gz` |
-| Konfigurasi rahasia (.env) | VPS `/opt/wipms/backend/.env` | PC Panji (tulis ulang manual — jangan commit!) |
+| Konfigurasi rahasia (.env) | VPS `/opt/wipms/backend/.env` | PC Panji (tulis ulang dari `.env.example` — jangan commit!) |
 
 ## Jadwal backup otomatis
 
