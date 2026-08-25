@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ArrowLeft, MessageSquare, Paperclip, Clock, User, AlertTriangle, CheckCircle2, PlayCircle } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Paperclip, Clock, User, AlertTriangle, CheckCircle2, PlayCircle, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../lib/i18n';
 import { formatWIB } from '../../lib/format';
@@ -33,6 +33,15 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  // Lightbox lampiran (Panji): preview gambar besar + tombol close X
+  const [lightbox, setLightbox] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLightbox(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightbox]);
   const [comment, setComment] = useState('');
   const [posting, setPosting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -219,15 +228,23 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
           <Paperclip className="size-4" /> {t('ticket.attachments')}
         </h3>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {(data?.images || []).map((img: any) => (
-            <a key={img.id} href={api.ticketImageUrl(id, img.file_path)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border">
-              {String(img.file_type || '').includes('pdf') ? (
+          {(data?.images || []).map((img: any) =>
+            String(img.file_type || '').includes('pdf') ? (
+              <a key={img.id} href={api.ticketImageUrl(id, img.file_path)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border">
                 <div className="flex h-24 items-center justify-center bg-muted text-xs text-muted-foreground">PDF</div>
-              ) : (
+              </a>
+            ) : (
+              <button
+                key={img.id}
+                type="button"
+                onClick={() => setLightbox(api.ticketImageUrl(id, img.file_path))}
+                className="block cursor-zoom-in overflow-hidden rounded-md border p-0"
+                title="Klik utk perbesar"
+              >
                 <img src={api.ticketImageUrl(id, img.file_path)} alt={img.file_path} className="h-24 w-full object-cover" />
-              )}
-            </a>
-          ))}
+              </button>
+            )
+          )}
           {(!data?.images || data.images.length === 0) && (
             <p className="col-span-full text-xs text-muted-foreground">Belum ada lampiran.</p>
           )}
@@ -247,6 +264,32 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
           </div>
         )}
       </div>
+
+      {/* Lightbox lampiran (Panji): preview besar + tombol close X */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          onClick={() => setLightbox(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setLightbox(null); }}
+            className="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white transition-colors hover:bg-black/80"
+            aria-label="Tutup gambar"
+            title="Tutup (Esc)"
+          >
+            <X className="size-6" />
+          </button>
+          <img
+            src={lightbox}
+            alt="Lampiran"
+            className="max-h-full max-w-full rounded-md object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }
