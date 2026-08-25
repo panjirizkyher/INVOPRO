@@ -197,15 +197,31 @@ async function resolveEmployee(ref) {
     const byId = await db.get('SELECT id FROM users WHERE id = ?', [Number(s)]);
     if (byId) return byId.id;
   }
-  // 1) employee_id (NIK) 2) email 3) username 4) full_name ILIKE
-  let u = await db.get('SELECT id FROM users WHERE employee_id = ?', [s]);
-  if (u) return u.id;
-  u = await db.get('SELECT id FROM users WHERE email = ?', [s.toLowerCase()]);
-  if (u) return u.id;
-  u = await db.get('SELECT id FROM users WHERE username = ?', [s]);
-  if (u) return u.id;
-  u = await db.get('SELECT id FROM users WHERE full_name LIKE ?', [s]);
-  if (u) return u.id;
+  // Prefer AKTIF account, then any (fix Panji: user punya 2 akun —
+  // @invopro.local lama nonaktif vs @guardianinventory.my.id aktif; poin
+  // harus jatuh ke akun yang dipakai login, bukan akun nonaktif).
+  const pick = (rows) => {
+    if (!rows?.length) return null;
+    return (rows.find((u) => Number(u.is_active) === 1) || rows[0]).id;
+  };
+  // 1) employee_id (NIK) 2) email 3) username 4) full_name (case-insensitive)
+  let u = await db.all('SELECT id, is_active FROM users WHERE employee_id = ?', [s]);
+  let id = pick(u);
+  if (id) return id;
+  u = await db.all('SELECT id, is_active FROM users WHERE email = ?', [s.toLowerCase()]);
+  id = pick(u);
+  if (id) return id;
+  u = await db.all('SELECT id, is_active FROM users WHERE username = ?', [s]);
+  id = pick(u);
+  if (id) return id;
+  // ILIKE di PG & LIKE di SQLite — keduanya case-insensitive utk ASCII.
+  // Pakai COLLATE NOCASE di SQLite; PG ILIKE. Kompatibel via lower().
+  u = await db.all('SELECT id, is_active FROM users WHERE lower(full_name) = lower(?)', [s]);
+  id = pick(u);
+  if (id) return id;
+  u = await db.all('SELECT id, is_active FROM users WHERE lower(full_name) LIKE lower(?)', [s]);
+  id = pick(u);
+  if (id) return id;
   return null;
 }
 
