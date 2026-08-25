@@ -23,6 +23,9 @@
 ## Recovery — VPS baru (contoh Ubuntu 22.04, IP baru)
 
 ```bash
+# 0) versi runtime (lihat juga .nvmrc di repo)
+#    Node v20 (produksi pakai v20.20.2) — gunakan nodesource bila perlu
+
 # 1) persiapan di VPS baru
 apt update && apt install -y postgresql nginx nodejs npm git unzip certbot
 
@@ -32,22 +35,31 @@ git clone https://github.com/panjirizkyher/INVOPRO.git /opt/wipms
 
 # 3) buat .env dari template (backend/.env.example) + isi DB creds
 
-# 4) restore database dari backup terbaru di PC Panji
-#    (file: C:/Users/USER/wipms-backups/<tanggal>/wipms-*.sql.gz)
+# 4) restore database dari backup terbaru (di repo: backups/db/wipms-latest.sql.gz)
 sudo -u postgres createdb wipms
-gunzip -c wipms-20260825-*.sql.gz | sudo -u postgres psql -d wipms
+gunzip -c backups/db/wipms-latest.sql.gz | sudo -u postgres psql -d wipms
 
-# 5) restore uploads
+# 5) restore uploads (opsional — dari PC Panji bila ada)
 mkdir -p /opt/wipms/backend/uploads
 tar xzf uploads-<tanggal>.tar.gz -C /opt/wipms/backend/
 
-# 6) install dependensi + build + deploy (dari PC Panji, seperti biasa)
-cd C:/Users/USER/wipms && bash deploy.sh be && bash deploy.sh fe
+# 6) install dependensi (lockfile = versi persis) + build
+cd /opt/wipms/backend && npm ci && cd ../frontend && npm ci && npm run build
 
 # 7) seed permission (perm baru — seed.js idempotent utk perms)
 cd /opt/wipms/backend && node src/seed.js
 
-# 8) nginx + SSL (pola certbot seperti setup awal) + restart
+# 8) systemd service (template: docs/invopro-api.service)
+cp /opt/wipms/docs/invopro-api.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now invopro-api
+
+# 9) nginx (template: docs/nginx-invopro.conf — ganti domain, tambah SSL)
+cp /opt/wipms/docs/nginx-invopro.conf /etc/nginx/sites-enabled/invopro
+nginx -t && systemctl reload nginx
+certbot --nginx -d guardianinventory.my.id -d www.guardianinventory.my.id
+
+# 10) verifikasi
+curl https://guardianinventory.my.id/api/v1/health   # {"success":true,...}
 ```
 
 ## Verifikasi setelah restore

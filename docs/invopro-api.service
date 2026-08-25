@@ -1,0 +1,21 @@
+# INVOPRO — systemd service template (copy ke /etc/systemd/system/invopro-api.service)
+# Ganti /opt/wipms jika path deploy berbeda.
+# Setelah dipasang:
+#   systemctl daemon-reload
+#   systemctl enable --now invopro-api
+#   systemctl status invopro-api
+
+[Unit]
+Description=INVOPRO Backend API
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wipms/backend
+EnvironmentFile=/opt/wipms/backend/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
