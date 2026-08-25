@@ -348,6 +348,38 @@ export async function completeTicket(user, id, ip = null) {
   return fresh;
 }
 
+/**
+ * BULK COMPLETE (Panji): selesaikan banyak tiket DIAMBIL dalam 1 klik.
+ * Panggil completeTicket per id (logika lengkap: SLA, poin, history, audit).
+ * Hasil per tiket dikumpulkan — yang gagal (bukan PIC / bukan DIAMBIL /
+ * quantity kurang) dilaporkan tanpa menggagalkan yang lain.
+ */
+export async function bulkCompleteTickets(user, ids, ip = null) {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    throw new ValidationError('ids wajib — array ticket id.');
+  }
+  if (ids.length > 100) {
+    throw new ValidationError('Maksimal 100 tiket per proses bulk.');
+  }
+  const results = [];
+  for (const raw of ids) {
+    const id = Number(raw);
+    try {
+      const t = await completeTicket(user, id, ip);
+      results.push({ id, ok: true, ticket_no: t?.ticket_no ?? `#${id}` });
+    } catch (e) {
+      results.push({ id, ok: false, error: e?.message || 'Gagal menyelesaikan.' });
+    }
+  }
+  const okCount = results.filter((r) => r.ok).length;
+  return {
+    ok: okCount,
+    total: ids.length,
+    failed: ids.length - okCount,
+    results,
+  };
+}
+
 // ---------------------------------------------------------------- update
 
 export async function updateTicket(user, id, payload, ip = null) {
@@ -416,5 +448,5 @@ export async function addComment(user, id, message, ip = null) {
 
 export default {
   listTickets, getTicketDetail, createTicket, claimTicket,
-  assignTicket, completeTicket, updateTicket, addComment,
+  assignTicket, completeTicket, bulkCompleteTickets, updateTicket, addComment,
 };

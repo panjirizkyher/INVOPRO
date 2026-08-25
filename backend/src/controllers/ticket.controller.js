@@ -41,6 +41,10 @@ export const complete = asyncHandler(async (req, res) =>
   ok(res, await ticketService.completeTicket(req.user, Number(req.params.id), req.ip))
 );
 
+export const bulkComplete = asyncHandler(async (req, res) =>
+  ok(res, await ticketService.bulkCompleteTickets(req.user, req.body?.ids, req.ip))
+);
+
 export const update = asyncHandler(async (req, res) =>
   ok(res, await ticketService.updateTicket(req.user, Number(req.params.id), req.body, req.ip))
 );
@@ -49,4 +53,4 @@ export const comment = asyncHandler(async (req, res) =>
   created(res, await ticketService.addComment(req.user, Number(req.params.id), req.body.message, req.ip))
 );
 
-export default { list, detail, create, claim, assign, complete, update, comment, uploadImage };
+export default { list, detail, create, claim, assign, complete, bulkComplete, update, comment, uploadImage };

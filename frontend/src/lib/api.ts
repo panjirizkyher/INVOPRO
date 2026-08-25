@@ -114,6 +114,9 @@ export const api = {
     request<any>(`/tickets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   claimTicket: (id: number | string) => request<any>(`/tickets/${id}/claim`, { method: 'POST' }),
   completeTicket: (id: number | string) => request<any>(`/tickets/${id}/complete`, { method: 'POST' }),
+  // Bulk complete (Panji): selesaikan banyak tiket DIAMBIL dlm 1 klik
+  bulkCompleteTickets: (ids: number[]) =>
+    request<any>('/tickets/bulk/complete', { method: 'POST', body: JSON.stringify({ ids }) }),
   assignTicket: (id: number | string, userId: number) =>
     request<any>(`/tickets/${id}/assign`, { method: 'POST', body: JSON.stringify({ assignedTo: userId }) }),
   commentTicket: (id: number | string, text: string) =>

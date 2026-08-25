@@ -54,6 +54,12 @@ router.post(
 );
 
 router.post(
+  '/bulk/complete',
+  requirePerm('ticket:complete'),
+  ctrl.bulkComplete
+);
+
+router.post(
   '/:id/complete',
   validate(idParamSchema, 'params'),
   requirePerm('ticket:complete'),

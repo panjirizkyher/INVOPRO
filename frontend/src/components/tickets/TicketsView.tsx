@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Loader2, X } from 'lucide-react';
+import { Plus, Search, Loader2, X, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../lib/i18n';
 import { formatWIB } from '../../lib/format';
@@ -14,7 +14,7 @@ type Tab = 'all' | 'available' | 'mine' | 'done';
 // warehouse_user (tanpa ticket:claim) tidak melihat Tugas Tersedia/Saya —
 // hanya Semua + Selesai (Pantau status & hasil kerja staff — Panji)
 const FULL_TABS: Tab[] = ['all', 'available', 'mine', 'done'];
-const STATUSES = ['open', 'process', 'done'] as const;
+const STATUSES = ['open', 'claimed', 'process', 'done'] as const;
 const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 const selectClass =
   'h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-accent';
@@ -262,6 +262,58 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
     if (res) setTickets(Array.isArray(res) ? res : (res as any).data || []);
   };
 
+  // ===== BULK COMPLETE (Panji): centang banyak DIAMBIL -> 1 klik selesaikan =====
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulking, setBulking] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState('');
+  const canComplete = hasPerm('ticket:complete');
+  // tiket yang BISA dipilih utk bulk: status Claimed(2)/Process(3) (bukan Done)
+  const bulkEligible = rows.filter((x: any) => [2, 3].includes(Number(x.status_id)));
+  const selCount = selected.size;
+
+  const toggleSel = (id: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const toggleAllVisible = () => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const allChecked = bulkEligible.length > 0 && bulkEligible.every((x: any) => next.has(x.id));
+      if (allChecked) bulkEligible.forEach((x: any) => next.delete(x.id));
+      else bulkEligible.forEach((x: any) => next.add(x.id));
+      return next;
+    });
+  };
+
+  const bulkComplete = async () => {
+    if (selected.size === 0) return;
+    setBulkMsg('');
+    if (!window.confirm(`Selesaikan ${selected.size} tiket terpilih sekaligus?`)) return;
+    setBulking(true);
+    try {
+      const res = await api.bulkCompleteTickets([...selected]);
+      const d = res as any;
+      const okCount = d?.ok ?? d?.data?.ok ?? 0;
+      const failed = d?.failed ?? d?.data?.failed ?? 0;
+      // Panji: notif sukses "selesai" tidak perlu ditampilkan — hanya error
+      if (failed > 0) {
+        setBulkMsg(`${okCount} selesai · ${failed} gagal (bukan milik Anda / bukan DIAMBIL)`);
+      } else {
+        setBulkMsg('');
+      }
+      setSelected(new Set());
+      const fresh = await api.listTickets({ perPage: 200 }).catch(() => null);
+      if (fresh) setTickets(Array.isArray(fresh) ? fresh : (fresh as any).data || []);
+    } catch (e: any) {
+      setBulkMsg(e?.message || 'Gagal proses bulk');
+    } finally {
+      setBulking(false);
+    }
+  };
+
   if (create) return <CreateTicket onDone={() => navigate('tickets')} />;
 
   return (
@@ -338,10 +390,31 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
         <div className="panel p-12 text-center text-sm text-muted-foreground">{t('ticket.empty')}</div>
       ) : (
         <>
+          {/* Toolbar bulk complete (Panji): centang -> 1 klik selesaikan */}
+          {canComplete && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5">
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={bulkEligible.length > 0 && bulkEligible.every((x: any) => selected.has(x.id))} onChange={toggleAllVisible} className="size-4 accent-accent" />
+                Pilih semua ({bulkEligible.length} DIAMBIL/Proses)
+              </label>
+              <Button
+                size="sm"
+                disabled={selCount === 0 || bulking}
+                onClick={bulkComplete}
+                className="shrink-0"
+              >
+                {bulking ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 size-4" />}
+                Selesaikan Terpilih ({selCount})
+              </Button>
+              {bulkMsg && <span className="text-xs font-semibold text-accent">{bulkMsg}</span>}
+            </div>
+          )}
+
           <div className="panel hidden overflow-x-auto lg:block">
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-left text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
+                  {canComplete ? <th className="w-10 px-4 py-3" /> : null}
                   <th className="px-4 py-3 font-semibold">{t('ticket.no')}</th>
                   <th className="px-4 py-3 font-semibold">{t('ticket.taskType')}</th>
                   <th className="px-4 py-3 font-semibold">{t('ticket.area')}</th>
@@ -361,6 +434,18 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
                     onClick={() => navigate(`tickets/${x.id}`)}
                     className="cursor-pointer transition-colors hover:bg-muted/40"
                   >
+                    {canComplete ? (
+                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={selected.has(x.id)}
+                          onChange={() => toggleSel(x.id)}
+                          disabled={![2, 3].includes(Number(x.status_id))}
+                          className="size-4 accent-accent disabled:opacity-30"
+                          title={[2, 3].includes(Number(x.status_id)) ? 'Centang utk bulk selesaikan' : 'Hanya DIAMBIL/Proses yg bisa dipilih'}
+                        />
+                      </td>
+                    ) : null}
                     <td className="px-4 py-3"><span className="font-mono text-xs font-semibold text-accent">{x.ticket_no}</span></td>
                     <td className="max-w-[220px] px-4 py-3">
                       <p className="truncate font-medium">{x.task_type_name}</p>
