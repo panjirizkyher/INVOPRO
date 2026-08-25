@@ -75,6 +75,8 @@ function Shell() {
   const { t, lang, setLang } = useI18n();
   const { theme, toggle } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // tab ticket aktif dari sidebar (Panji): 'all' | 'available' | 'mine'
+  const [ticketTab, setTicketTab] = useState<'all' | 'available' | 'mine'>('all');
   // notifikasi ticket baru (SSE)
   const [toast, setToast] = useState<any>(null);
   const toastId = useRef(0);
@@ -101,8 +103,8 @@ function Shell() {
   const activeKey = (route as RouteKey) || 'dashboard';
 
   const go = (item: NavItem) => {
-    if (item.tab) window.localStorage.setItem('wipms.ticketTab', item.tab);
-    else window.localStorage.removeItem('wipms.ticketTab');
+    // tab dari sidebar langsung diteruskan ke halaman Ticket (Panji)
+    setTicketTab(item.tab ?? 'all');
     navigate(item.key);
     setMobileOpen(false);
   };
@@ -165,7 +167,7 @@ function Shell() {
     }
     switch (activeKey) {
       case 'dashboard': return <Dashboard />;
-      case 'tickets': return <TicketsView />;
+      case 'tickets': return <TicketsView key={ticketTab} initialTab={ticketTab} />;
       case 'tickets/new': return <TicketsView create />;
       case 'productivity': return <ProductivityView />;
       case 'leaderboard': return <LeaderboardView />;

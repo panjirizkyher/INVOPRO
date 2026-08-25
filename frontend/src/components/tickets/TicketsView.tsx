@@ -179,12 +179,12 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
   );
 }
 
-export default function TicketsView({ create = false }: { create?: boolean }) {
+export default function TicketsView({ create = false, initialTab = 'all' }: { create?: boolean; initialTab?: Tab }) {
   const { t } = useI18n();
   const { hasPerm, user } = useAuth();
   const navigate = (to: string) => { window.location.hash = `#/${to}`; };
 
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('wipms.ticketTab') as Tab) || 'all');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [tickets, setTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
@@ -200,8 +200,6 @@ export default function TicketsView({ create = false }: { create?: boolean }) {
   const [refTaskTypes, setRefTaskTypes] = useState<any[]>([]);
   const [refUsers, setRefUsers] = useState<any[]>([]);
   const [refPriorities, setRefPriorities] = useState<any[]>([]);
-
-  useEffect(() => { localStorage.removeItem('wipms.ticketTab'); }, []);
 
   useEffect(() => {
     setLoading(true);
