@@ -1,53 +1,53 @@
 # INVOPRO — Recovery Runbook (VPS Hangus / Mulai Dari Nol)
 
 > Dibuat: 2026-08-25 · Panji. Dokumen ini menjawab: **"Kalau VPS mati/hangus,
-> INVOPRO bagaimana?"** Jawaban: semua aset ada di 2 tempat — kode di PC
-> (`C:/Users/USER/wipms`) + backup data harian di PC
-> (`C:/Users/USER/wipms-backups/`). Rebuild = ±30 menit kerja + install.
+> INVOPRO bagaimana?"** Jawaban: kode aman di **GitHub** (`panjirizkyher/INVOPRO`,
+> private) + backup data harian di PC (`C:/Users/USER/wipms-backups/`).
+> Rebuild = beli server baru → clone repo → deploy → restore DB (±30 menit).
 
 ## Apa yang diamankan & di mana
 
-| Aset | Lokasi utama | Lokasi cadangan (off-site) |
+| Aset | Lokasi utama | Lokasi cadangan |
 |---|---|---|
-| Kode aplikasi (BE+FE) | VPS `/opt/wipms` | **PC Panji** `C:/Users/USER/wipms` (git history penuh) |
+| Kode aplikasi (BE+FE) | VPS `/opt/wipms` | **GitHub private** `panjirizkyher/INVOPRO` (branch `main`) + PC Panji `C:/Users/USER/wipms` |
 | Database (PostgreSQL) | VPS `/opt/wipms/backups/wipms-*.sql.gz` (harian 02:00) | **PC Panji** `C:/Users/USER/wipms-backups/<tanggal>/` (harian 03:30) |
 | Uploads (gambar/xlsx lampiran) | VPS `/opt/wipms/backend/uploads` | **PC Panji** `C:/Users/USER/wipms-backups/<tanggal>/uploads-*.tar.gz` |
-| Konfigurasi rahasia (.env) | VPS `/opt/wipms/backend/.env` | **PC Panji** (deploy.sh + `.vps_creds.txt` saat deploy; tulis ulang manual) |
+| Konfigurasi rahasia (.env) | VPS `/opt/wipms/backend/.env` | PC Panji (tulis ulang manual — jangan commit!) |
 
 ## Jadwal backup otomatis
 
 - **02:00** (VPS, crontab): `pg_dump` → `/opt/wipms/backups/wipms-<ts>.sql.gz`, rotasi 14 hari
 - **03:30** (PC Panji, Hermes cron `invopro-backup-offsite`): tarik dump DB + uploads → `C:/Users/USER/wipms-backups/<tanggal>/`, rotasi 14 hari
-- Cek status: `cronjob(action='list')` di Hermes · log VPS: `tail /opt/wipms/backups/backup.log`
+- **Kode** → GitHub: push manual saat fitur selesai (deploy dari PC)
 
 ## Recovery — VPS baru (contoh Ubuntu 22.04, IP baru)
 
 ```bash
 # 1) persiapan di VPS baru
-apt update && apt install -y postgresql nginx nodejs npm git sshpass unzip certbot
-# Node 20+: gunakan nodesource jika perlu
+apt update && apt install -y postgresql nginx nodejs npm git unzip certbot
 
-# 2) kode dari PC Panji (bukan build dari nol!)
-cd / && git clone ... # atau: dari PC: scp -r C:/Users/USER/wipms root@IP:/opt/wipms
-# pastikan backend/.env dibuat ulang (lihat template .env.example / tanya PEWE)
+# 2) kode dari GitHub (BUKAN build dari nol!)
+git clone https://github.com/panjirizkyher/INVOPRO.git /opt/wipms
+# (repo private — perlu token/PAT dengan scope repo utk clone)
 
-# 3) restore database dari backup terbaru di PC
+# 3) buat .env dari template (backend/.env.example) + isi DB creds
+
+# 4) restore database dari backup terbaru di PC Panji
 #    (file: C:/Users/USER/wipms-backups/<tanggal>/wipms-*.sql.gz)
 sudo -u postgres createdb wipms
 gunzip -c wipms-20260825-*.sql.gz | sudo -u postgres psql -d wipms
-# atau psql -h 127.0.0.1 -U wipms -d wipms < dump.sql (sesuai .env)
 
-# 4) restore uploads
+# 5) restore uploads
 mkdir -p /opt/wipms/backend/uploads
 tar xzf uploads-<tanggal>.tar.gz -C /opt/wipms/backend/
 
-# 5) install dependensi + build + deploy (dari PC Panji, seperti biasa)
+# 6) install dependensi + build + deploy (dari PC Panji, seperti biasa)
 cd C:/Users/USER/wipms && bash deploy.sh be && bash deploy.sh fe
 
-# 6) seed permission (cuma perm baru — seed.js idempotent untuk perms)
+# 7) seed permission (perm baru — seed.js idempotent utk perms)
 cd /opt/wipms/backend && node src/seed.js
 
-# 7) nginx + SSL (pola certbot seperti setup awal) + restart
+# 8) nginx + SSL (pola certbot seperti setup awal) + restart
 ```
 
 ## Verifikasi setelah restore

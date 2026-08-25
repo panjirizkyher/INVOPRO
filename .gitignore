@@ -19,3 +19,8 @@ test-tmp-*/
 
 # --- reference-only clone (Lovable watermark, do not commit) ---
 ware-hero-clone/
+
+# token github lokal (Panji) — jangan pernah commit
+.github_token.txt
+.vps_creds.txt
+.vps_backup_creds.txt
