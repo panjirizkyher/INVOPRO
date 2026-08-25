@@ -43,6 +43,9 @@ export default function MasterDataView() {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  // inline rename (Panji): edit nama task type / master per baris
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
 
   const load = async () => {
     if (resource === '__config') { setRows([]); setLoading(false); return; }
@@ -76,11 +79,33 @@ export default function MasterDataView() {
         if (v === '') continue;
         body[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
       }
+      // task_type (Panji): code otomatis dari nama bila tidak diisi
+      if (resource === 'task_type' && !body.code && body.name) {
+        body.code = String(body.name).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      }
       await api.createMaster(resource, body);
       setShowCreate(false); setForm({});
       await load();
     } catch (e2: any) {
       setError(e2?.message || 'Gagal menyimpan');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // inline rename (Panji)
+  const startEdit = (row: any) => { setEditId(row.id); setEditName(String(row.name ?? '')); };
+  const saveEdit = async () => {
+    if (editId === null) return;
+    const name = editName.trim();
+    if (!name) { setEditId(null); return; }
+    setSaving(true); setError(null);
+    try {
+      await api.updateMaster(resource, editId, { name });
+      setEditId(null);
+      await load();
+    } catch (e2: any) {
+      setError(e2?.message || 'Gagal rename');
     } finally {
       setSaving(false);
     }
@@ -146,7 +171,37 @@ export default function MasterDataView() {
             {rows.map((row) => (
               <tr key={row.id} className="border-b last:border-0">
                 <td className="num px-4 py-2.5 text-muted-foreground">{row.id}</td>
-                {cols.map((c) => <td key={c} className="px-4 py-2.5">{String(row[c] ?? '—')}</td>)}
+                {cols.map((c) => (
+                  <td key={c} className="px-4 py-2.5">
+                    {c === 'name' && editId === row.id ? (
+                      <span className="flex items-center gap-1.5">
+                        <Input
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditId(null); }}
+                          className="h-8 w-48"
+                          autoFocus
+                        />
+                        <Button size="sm" onClick={saveEdit} disabled={saving}>Simpan</Button>
+                        <Button size="sm" variant="outline" onClick={() => setEditId(null)}>Batal</Button>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-2">
+                        {String(row[c] ?? '—')}
+                        {c === 'name' && (
+                          <button
+                            type="button"
+                            onClick={() => startEdit(row)}
+                            className="text-xs font-semibold text-accent hover:underline"
+                            title="Rename"
+                          >
+                            ✏️ Rename
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </td>
+                ))}
               </tr>
             ))}
             {rows.length === 0 && (
