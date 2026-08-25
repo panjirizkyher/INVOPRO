@@ -219,6 +219,7 @@ export async function rankPeriod(periodType, periodKey, metric = 'PRODUCTIVITY_P
     FROM users u
     JOIN productivity_transactions pt ON pt.user_id = u.id
     WHERE pt.is_void = 0
+      AND u.is_active = 1
       AND ${periodWhere('pt.period_date', periodType, periodKey)}
     GROUP BY u.id
     ORDER BY ${rankColumn(metric)} DESC

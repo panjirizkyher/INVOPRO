@@ -56,7 +56,7 @@ export async function getOperationalDashboard(user) {
             SUM(pt.points_earned) AS pts
        FROM productivity_transactions pt
        LEFT JOIN users u ON u.id = pt.user_id
-      WHERE pt.is_void = 0 AND substr(pt.period_date,1,7) = ?
+      WHERE pt.is_void = 0 AND u.is_active = 1 AND substr(pt.period_date,1,7) = ?
       GROUP BY pt.user_id, u.full_name, u.email
       ORDER BY pts DESC`,
     [monthKey],
