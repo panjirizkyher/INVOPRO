@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS report_daily_inventory (
   metric TEXT NOT NULL,
   metric_date TEXT,
   is_mtd INTEGER DEFAULT 0,
-  value REAL,
+  value DOUBLE PRECISION,
   UNIQUE (upload_id, metric, metric_date)
 );
 CREATE INDEX IF NOT EXISTS idx_rdi_upload ON report_daily_inventory (upload_id);
