@@ -32,6 +32,7 @@ export const dict: Dict = {
   },
 
   "nav.dashboard": { id: "Dashboard", en: "Dashboard" },
+  "nav.dailyReport": { id: "Daily Report Inventory", en: "Daily Report Inventory" },
   "nav.tickets": { id: "Ticket", en: "Tickets" },
   "nav.newTicket": { id: "Buat Ticket", en: "New Ticket" },
   "nav.myWork": { id: "Pekerjaan Saya", en: "My Work" },

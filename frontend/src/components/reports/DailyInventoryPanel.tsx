@@ -72,7 +72,7 @@ export default function DailyInventoryPanel() {
     <div className="space-y-5">
       {/* Upload */}
       <form onSubmit={upload} className="panel space-y-3 p-5">
-        <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">📤 Upload Daily Report Inventory</h3>
+        <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Upload Daily Report Inventory</h3>
         <p className="text-xs text-muted-foreground">
           Upload file Excel (format matrix: baris = jenis report, kolom = tanggal harian, kolom paling kanan = MTD). Dashboard & KPI otomatis terupdate.
         </p>

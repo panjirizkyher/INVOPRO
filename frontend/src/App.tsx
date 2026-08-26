@@ -41,10 +41,11 @@ import ReportsView from './components/reports/ReportsView';
 import TeamView from './components/team/TeamView';
 import TemplatesView from './components/templates/TemplatesView';
 import SettingsView from './components/settings/SettingsView';
+import DailyReportPage from './components/reports/DailyReportPage';
 import { useRoute, normalizeInitialRoute } from './router';
 
 type RouteKey =
-  | 'dashboard' | 'tickets' | 'productivity' | 'leaderboard' | 'reports'
+  | 'dashboard' | 'daily-report' | 'tickets' | 'productivity' | 'leaderboard' | 'reports'
   | 'master' | 'import' | 'export' | 'team' | 'templates' | 'settings' | 'tickets/new';
 
 interface NavItem {
@@ -57,6 +58,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { key: 'dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard, perms: ['dashboard:view', 'kpi:view_all'] },
+  { key: 'daily-report', labelKey: 'nav.dailyReport', icon: FileSpreadsheet, perms: ['report:view'] },
   { key: 'tickets', labelKey: 'nav.tickets', icon: Ticket, perms: ['ticket:view_own', 'ticket:view_all'] },
   { key: 'tickets', labelKey: 'nav.available', icon: Inbox, perms: ['ticket:claim'], tab: 'available' },
   { key: 'tickets', labelKey: 'nav.myTasks', icon: ClipboardList, perms: ['ticket:claim'], tab: 'mine' },
@@ -167,6 +169,7 @@ function Shell() {
     }
     switch (activeKey) {
       case 'dashboard': return <Dashboard />;
+      case 'daily-report': return <DailyReportPage />;
       case 'tickets': return <TicketsView key={ticketTab} initialTab={ticketTab} />;
       case 'tickets/new': return <TicketsView create />;
       case 'productivity': return <ProductivityView />;
