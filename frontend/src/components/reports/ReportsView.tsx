@@ -7,6 +7,8 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { StatusBadge, PriorityBadge, SlaBadge } from '../Badges';
+import { cn } from '../../lib/utils';
+import DailyInventoryPanel from './DailyInventoryPanel';
 
 // P-3 Report Center — filter + grouping + summary + detail, all server-side.
 // Frontend renders only; aggregation happens in backend /reports/*.
@@ -37,6 +39,7 @@ export default function ReportsView() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [view, setView] = useState<'center' | 'daily'>('center');
 
   const loadMaster = useCallback(async () => {
     try {
@@ -96,6 +99,28 @@ export default function ReportsView() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
+      {/* Tab: Report Center | Daily Report Inventory (Panji) */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setView('center')}
+          className={cn('rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors', view === 'center' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/40')}
+        >
+          Report Center
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('daily')}
+          className={cn('rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors', view === 'daily' ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/40')}
+        >
+          📊 Daily Report Inventory
+        </button>
+      </div>
+
+      {view === 'daily' ? (
+        <DailyInventoryPanel />
+      ) : (
+        <>
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
         <div>
           <h2 className="text-xl font-extrabold tracking-tight">{t('report.title')}</h2>
@@ -289,6 +314,7 @@ export default function ReportsView() {
       {!summary?.rows?.length && !busy && (
         <p className="text-center text-sm text-muted-foreground">Belum ada data</p>
       )}
+      </>)}
     </div>
   );
 }

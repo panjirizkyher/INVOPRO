@@ -337,6 +337,31 @@ CREATE INDEX IF NOT EXISTS idx_prod_tx_period ON productivity_transactions(perio
 CREATE INDEX IF NOT EXISTS idx_prod_tx_wh_period ON productivity_transactions(warehouse_id, period_date);
 `);
 
+// ---- DAILY REPORT INVENTORY (Panji): dashboard rangkuman report bulanan ---- 
+db.exec(`
+CREATE TABLE IF NOT EXISTS report_daily_inventory_uploads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_name TEXT NOT NULL,
+  file_path TEXT,
+  file_hash TEXT NOT NULL UNIQUE,
+  period TEXT,
+  metric_count INTEGER DEFAULT 0,
+  uploaded_by INTEGER,
+  created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS report_daily_inventory (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  upload_id INTEGER NOT NULL,
+  metric TEXT NOT NULL,
+  metric_date TEXT,
+  is_mtd INTEGER DEFAULT 0,
+  value REAL,
+  FOREIGN KEY (upload_id) REFERENCES report_daily_inventory_uploads(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_rdi_upload ON report_daily_inventory (upload_id);
+CREATE INDEX IF NOT EXISTS idx_rdi_metric_date ON report_daily_inventory (metric, metric_date);
+`);
+
 // ---- TEMPLATE ENGINE G6: file-hash idempotency + template metadata (2026-08-14) ----
 addColumnIfMissing('productivity_transactions', 'source_file', `ALTER TABLE productivity_transactions ADD COLUMN source_file TEXT`);
 addColumnIfMissing('productivity_transactions', 'source_row', `ALTER TABLE productivity_transactions ADD COLUMN source_row INTEGER`);

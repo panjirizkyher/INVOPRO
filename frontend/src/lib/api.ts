@@ -251,6 +251,14 @@ export const api = {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return request<any>(`/reports/detail${qs ? `?${qs}` : ''}`);
   },
+  // Daily Report Inventory (Panji): upload matrix report -> dashboard
+  dailyInventoryDashboard: () => request<any>('/reports/daily-inventory'),
+  dailyInventoryUploads: () => request<any>('/reports/daily-inventory/uploads'),
+  dailyInventoryUpload: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<any>('/reports/daily-inventory/upload', { method: 'POST', body: fd });
+  },
 
   // ---- Export Report Center (grouped summary + full detail .xlsx) ----
   exportReport: async (params: Record<string, string> = {}) => {
