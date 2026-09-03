@@ -89,7 +89,13 @@ export async function seedProductivityDb() {
   await db.run('DELETE FROM ticket_images');
   await db.run('DELETE FROM ticket_comments');
   await db.run('DELETE FROM ticket_history');
-  await db.run('DELETE FROM users');
+  await db.run('DELETE FROM daily_reports'); // FK user_id -> users
+  await db.run('DELETE FROM report_daily_inventory'); // Panji — tabel anak users (uploaded_by)
+  await db.run('DELETE FROM report_daily_inventory_uploads');
+  await db.run('DELETE FROM chat_general_messages'); // FK anak dari users — hapus dulu
+  await db.run('DELETE FROM chat_messages');
+  await db.run('DELETE FROM notifications'); // FK anak dari users — hapus dulu (notif assign)
+  await db.run('DELETE FROM users'); // SETELAH semua tabel anak users, SEBELUM roles
   await db.run('DELETE FROM role_permissions');
   await db.run('DELETE FROM roles');
   await db.run('DELETE FROM permissions');
@@ -100,8 +106,6 @@ export async function seedProductivityDb() {
   await db.run('DELETE FROM master_report_types');
   await db.run('DELETE FROM master_departments');
   await db.run('DELETE FROM sla_config');
-  await db.run('DELETE FROM chat_general_messages'); // FK anak dari users — hapus dulu
-  await db.run('DELETE FROM chat_messages');
   await db.run('DELETE FROM items');
   await db.run('DELETE FROM bins');
   await db.run('DELETE FROM racks');
