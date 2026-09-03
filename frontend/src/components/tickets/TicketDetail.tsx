@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ArrowLeft, MessageSquare, Paperclip, Clock, User, AlertTriangle, CheckCircle2, PlayCircle, X } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Paperclip, Clock, User, AlertTriangle, CheckCircle2, PlayCircle, X, Send } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../lib/i18n';
 import { formatWIB } from '../../lib/format';
@@ -35,6 +35,10 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
   const [err, setErr] = useState<string | null>(null);
   // Lightbox lampiran (Panji): preview gambar besar + tombol close X
   const [lightbox, setLightbox] = useState<string | null>(null);
+  // Kirim tugas ke user (Panji): assign oleh supervisor/admin/super/leader
+  const [users, setUsers] = useState<any[]>([]);
+  const [assignTo, setAssignTo] = useState<number | null>(null);
+  const [assignBusy, setAssignBusy] = useState(false);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -69,13 +73,36 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
     try {
       if (kind === 'claim') await api.claimTicket(id);
       else await api.completeTicket(id);
-      load();
+      await load();
     } catch (e: any) {
-      setErr(e?.message || 'Aksi gagal');
+      setErr(e?.message || 'Gagal');
     } finally {
       setActionBusy(false);
     }
   }
+
+  // Kirim tugas ke user (Panji) — assign langsung
+  async function doAssign() {
+    if (!assignTo) return;
+    setAssignBusy(true);
+    setErr(null);
+    try {
+      await api.assignTicket(id, assignTo);
+      await load();
+      setAssignTo(null);
+    } catch (e: any) {
+      setErr(e?.message || 'Gagal mengirim tugas');
+    } finally {
+      setAssignBusy(false);
+    }
+  }
+
+  // daftar user utk dropdown kirim tugas (hanya utk yg punya ticket:assign)
+  useEffect(() => {
+    if (!hasPerm('ticket:assign')) return;
+    api.listUsers({ perPage: 200, active: 1 }).then((u) => setUsers(Array.isArray(u) ? u : [])).catch(() => {});
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, []);
 
   async function postComment() {
     const text = comment.trim();
@@ -112,6 +139,7 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
 
   const showClaim = state === 'OPEN' && hasPerm('ticket:claim');
   const showComplete = state === 'PROCESS' && hasPerm('ticket:complete');
+  const showAssign = state === 'OPEN' && hasPerm('ticket:assign');
 
   return (
     <div className="space-y-5">
@@ -126,6 +154,24 @@ export default function TicketDetail({ id, onBack }: { id: string; onBack: () =>
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
+          {showAssign && (
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Kirim tugas ke user"
+                className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-accent"
+                value={assignTo || ''}
+                onChange={(e) => setAssignTo(Number(e.target.value))}
+              >
+                <option value="">Kirim ke user…</option>
+                {users.filter((u: any) => u.id !== user?.id && u.is_active !== 0).map((u: any) => (
+                  <option key={u.id} value={u.id}>{u.full_name || u.email}</option>
+                ))}
+              </select>
+              <Button variant="outline" disabled={!assignTo || assignBusy} onClick={doAssign}>
+                <Send className="size-4" /> Kirim Tugas
+              </Button>
+            </div>
+          )}
           {showClaim && (
             <Button onClick={() => doAction('claim')} disabled={actionBusy}>
               <PlayCircle className="size-4" /> {t('ticket.claimAction')}

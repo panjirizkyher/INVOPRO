@@ -93,17 +93,23 @@ await setVals(pic, [
 ]);
 
 // ---- CYCLE_COUNT (TRANSACTIONAL: 1 row = 1 tx) ----
+// Panji 2026-08-26: format template BERUBAH — kolom Name (employee),
+// Article Code, Bin Code; hanya ambil baris dengan "Adjustments result"
+// = Created / No need adjust (EXPIRED & PENDING ADJUSTMENT di-skip).
 const cyc = await ensureTemplate('CYCLE_COUNT', 'Cycle Count Productivity', 'EXCEL_IMPORT', 'TRANSACTIONAL', 'CYCLE_COUNT', {
-  sheet: 'Stock Gain or Loss Task', headerRow: 1, config: { priority_id: 2 },
+  sheet: null, headerRow: 1, config: { priority_id: 2, quantity_mode: 'row_count', auto_create_users: true, storage_policy: 'APPEND' },
 });
 await setMaps(cyc, [
-  { excel_column: 'Founder', wipms_field: 'employee', required: true },
+  { excel_column: 'Name', wipms_field: 'employee', required: true },
   { excel_column: 'Article Code', wipms_field: 'sku', required: false },
-  { excel_column: 'Source bin code', wipms_field: 'bin', required: false },
-  { excel_column: 'Warehouse', wipms_field: 'warehouse', transform: 'number', required: false },
-  { excel_column: 'Actual Loss/Gain Amount', wipms_field: 'quantity', transform: 'number', required: false },
-  { excel_column: 'Confirmation time', wipms_field: 'date', transform: 'date', required: false },
+  { excel_column: 'Bin Code', wipms_field: 'bin', required: false },
 ]);
+// update template yang sudah ada: sheet_name=null (pakai sheet pertama) + status_filter baru
+await run(
+  'UPDATE productivity_templates SET sheet_name=NULL, config_json=?, status_filter=? WHERE id=?',
+  [JSON.stringify({ priority_id: 2, quantity_mode: 'row_count', auto_create_users: true, storage_policy: 'APPEND' }),
+   JSON.stringify([{ field: 'Adjustments result', op: 'in', value: ['Created', 'No need adjust'] }]), cyc],
+);
 await setVals(cyc, [
   { rule_type: 'REQUIRED', params: { field: 'employee' }, message: 'Founder wajib' },
   { rule_type: 'EMPLOYEE_EXISTS', params: { field: 'employee' }, message: 'Founder tidak ditemukan' },

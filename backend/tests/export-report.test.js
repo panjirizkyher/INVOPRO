@@ -24,7 +24,16 @@ beforeAll(async () => {
 
 describe('export report center', () => {
   it('produces xlsx with Ringkasan + Detail Ticket sheets (both drivers)', async () => {
-    const { buffer, filename, rows } = await exportReport({ from: '2026-08-01', to: '2026-08-31', group: 'day' }, { id: 1 });
+    // rentang dinamis: bulan berjalan (test dulu pakai Agustus fixed — gagal
+    // saat tanggal sistem masuk September)
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    const { buffer, filename, rows } = await exportReport(
+      { from: `${y}-${m}-01`, to: `${y}-${m}-${lastDay}`, group: 'day' },
+      { id: 1 },
+    );
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.length).toBeGreaterThan(1000);
     expect(filename).toMatch(/^laporan_\d{8}_\d{6}\.xlsx$/);

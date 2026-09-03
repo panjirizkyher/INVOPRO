@@ -109,6 +109,23 @@ describe('RBAC', () => {
       .send({ assignee_id: users.staff.id });
     expect(res.status).toBe(403);
   });
+
+  it('5c. assign menerima param assignedTo (Panji: kirim tugas dari FE)', async () => {
+    const create = await request(app)
+      .post('/api/v1/tickets')
+      .set(auth(tokens.warehouse))
+      .send({ description: 'assign-assignedTo-test', task_type_id: 1, priority_id: 1, warehouse_id: 1, quantity: 1 });
+    const id = create.body.data.id;
+    const res = await request(app)
+      .post(`/api/v1/tickets/${id}/assign`)
+      .set(auth(tokens.super))
+      .send({ assignedTo: users.staff.id });
+    expect(res.status).toBe(200);
+    const detail = await request(app).get(`/api/v1/tickets/${id}`).set(auth(tokens.super));
+    const t = detail.body.data.ticket || detail.body.data;
+    expect(t.pic_id).toBe(users.staff.id);
+    expect(t.status_name.toLowerCase()).toBe('claimed');
+  });
 });
 
 // ------------------------------------------------------------------ 6..10

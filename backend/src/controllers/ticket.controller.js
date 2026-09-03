@@ -33,9 +33,11 @@ export const claim = asyncHandler(async (req, res) =>
   ok(res, await ticketService.claimTicket(req.user, Number(req.params.id), req.ip))
 );
 
-export const assign = asyncHandler(async (req, res) =>
-  ok(res, await ticketService.assignTicket(req.user, Number(req.params.id), req.body.assignee_id, req.ip))
-);
+export const assign = asyncHandler(async (req, res) => {
+  // Panji: FE kirim 'assignedTo'; API lama pakai 'assignee_id' — dukung keduanya
+  const assignee = req.body.assignee_id ?? req.body.assignedTo;
+  ok(res, await ticketService.assignTicket(req.user, Number(req.params.id), assignee, req.ip));
+});
 
 export const complete = asyncHandler(async (req, res) =>
   ok(res, await ticketService.completeTicket(req.user, Number(req.params.id), req.ip))
