@@ -102,7 +102,7 @@ function Shell() {
   // (semua hook WAJIB sebelum conditional return — rules of hooks)
   useEffect(() => {
     if (!user || !ready) return;
-    const vis = NAV.filter((n) => n.perms.every((p) => (permissions || []).includes(p)));
+    const vis = NAV.filter((n) => n.perms.some((p) => (permissions || []).includes(p)));
     const home = vis.find((n) => !n.tab)?.key || 'tickets';
     const raw = ((route as string) || 'dashboard') as string;
     const canSee = raw.startsWith('tickets/') || vis.some((n) => n.key === raw && !n.tab);
