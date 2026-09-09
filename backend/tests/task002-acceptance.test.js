@@ -70,10 +70,11 @@ describe('A2 task type default unit', () => {
 
 // ============================================================ A.3 required quantity
 describe('A3 required quantity validation', () => {
-  it('rejects create when requires_quantity and qty missing', async () => {
-    await expect(ticketService.createTicket(WH(), {
+  it('create succeeds with default qty=1 when qty missing (Panji: kolom qty dihapus)', async () => {
+    const t = await ticketService.createTicket(WH(), {
       description: 'x', task_type_id: fx.ids.tt.ADD_BIN.id, priority_id: 1, warehouse_id: 1,
-    }, '1.2.3.4')).rejects.toThrow(ValidationError);
+    }, '1.2.3.4');
+    expect(Number(t.quantity)).toBe(1);
   });
   it('rejects create when quantity negative', async () => {
     await expect(ticketService.createTicket(WH(), {
@@ -242,10 +243,11 @@ describe('A17 not DONE->DONE', () => {
 
 // ============================================================ A.18 quantity validated per task type
 describe('A18 quantity validated per task type', () => {
-  it('ADD_BIN requires_quantity enforced at create', async () => {
-    await expect(ticketService.createTicket(WH(), {
+  it('ADD_BIN qty missing -> default 1 (Panji: kolom qty dihapus)', async () => {
+    const t = await ticketService.createTicket(WH(), {
       description: 'x', task_type_id: fx.ids.tt.ADD_BIN.id, priority_id: 1, warehouse_id: 1,
-    }, '1.2.3.4')).rejects.toThrow(ValidationError);
+    }, '1.2.3.4');
+    expect(Number(t.quantity)).toBe(1);
   });
   it('OTHER does not require quantity', async () => {
     const t = await ticketService.createTicket(WH(), {

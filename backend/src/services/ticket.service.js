@@ -108,10 +108,11 @@ export async function createTicket(user, payload, ip = null) {
   const slaMinutes = sla?.minutes ?? sla?.target_minutes ?? null;
 
   // TASK 002: quantity + unit. Unit defaults from task type if not supplied.
+  // Panji 2026-09-09: kolom qty DIHAPUS dari form — default 1, tak perlu isi.
   const ttMeta = await prodRepo.findTaskTypeMeta(payload.task_type_id);
   let quantity = payload.quantity === undefined || payload.quantity === null ? null : Number(payload.quantity);
-  if (ttMeta && ttMeta.requires_quantity && (quantity === null || Number.isNaN(quantity) || quantity < 0)) {
-    throw new ValidationError('Quantity tidak valid untuk jenis pekerjaan ini.', { quantity: 'wajib ≥ 0' });
+  if (ttMeta && ttMeta.requires_quantity && (quantity === null || Number.isNaN(quantity))) {
+    quantity = 1;
   }
   if (quantity !== null && quantity < 0) {
     throw new ValidationError('Quantity tidak boleh negatif.', { quantity: 'negatif' });
@@ -267,12 +268,10 @@ export async function completeTicket(user, id, ip = null) {
   }
 
   // TASK 002: required-quantity validation BEFORE any mutation.
+  // Panji 2026-09-09: kolom qty dihapus — ticket lama qty null dianggap 1.
   const ttMeta = await prodRepo.findTaskTypeMeta(ticket.task_type_id);
   if (ttMeta && ttMeta.requires_quantity && (ticket.quantity === null || ticket.quantity === undefined)) {
-    throw new ValidationError(
-      `Ticket jenis "${ttMeta.name}" membutuhkan quantity sebelum diselesaikan.`,
-      { quantity: 'wajib diisi' }
-    );
+    ticket.quantity = 1;
   }
 
   const doneStatus = await requireStatus(STATUS.DONE);

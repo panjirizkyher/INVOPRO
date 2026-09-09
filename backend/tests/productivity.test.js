@@ -111,11 +111,12 @@ describe('ticket completion -> productivity transaction', () => {
     expect(done.productivity.pointsEarned).toBe(10000);
   });
 
-  it('TEST8 required qty null -> rejected at create', async () => {
+  it('TEST8 required qty null -> default 1 (Panji: kolom qty dihapus)', async () => {
     const wh = user(fx.ids.wh, ['ticket:create']);
-    await expect(ticketService.createTicket(wh, {
+    const t = await ticketService.createTicket(wh, {
       description: 'noqty', task_type_id: fx.ids.tt.ADD_BIN.id, priority_id: 1, warehouse_id: 1,
-    }, '1.2.3.4')).rejects.toThrow(ValidationError);
+    }, '1.2.3.4');
+    expect(Number(t.quantity)).toBe(1);
   });
 
   it('TEST9 negative qty rejected at create', async () => {
