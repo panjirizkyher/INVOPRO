@@ -98,11 +98,27 @@ function Shell() {
     return () => disconnectTicketEvents();
   }, [user, token]);
 
+  // Panji: user tanpa perm halaman aktif -> redirect ke menu pertama yg diizinkan
+  // (semua hook WAJIB sebelum conditional return — rules of hooks)
+  useEffect(() => {
+    if (!user || !ready) return;
+    const vis = NAV.filter((n) => n.perms.every((p) => (permissions || []).includes(p)));
+    const home = vis.find((n) => !n.tab)?.key || 'tickets';
+    const raw = ((route as string) || 'dashboard') as string;
+    const canSee = raw.startsWith('tickets/') || vis.some((n) => n.key === raw && !n.tab);
+    if (!canSee) navigate(home);
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [user, ready, route]);
+
   if (!ready) return <div className="flex min-h-screen items-center justify-center text-muted-foreground">Loading…</div>;
   if (!user) return <LoginView onAuthenticated={() => navigate('dashboard')} />;
 
   const visible = NAV.filter((n) => hasPerm(...n.perms));
-  const activeKey = (route as RouteKey) || 'dashboard';
+  // Panji: user tanpa perm dashboard -> render menu pertama yg diizinkan
+  const homeKey = visible.find((n) => !n.tab)?.key || 'tickets';
+  const rawKey = (route as RouteKey) || 'dashboard';
+  const canSee = (k: string) => k.startsWith('tickets/') || visible.some((n) => n.key === k && !n.tab);
+  const activeKey = canSee(rawKey) ? rawKey : homeKey;
 
   const go = (item: NavItem) => {
     // tab dari sidebar langsung diteruskan ke halaman Ticket (Panji)

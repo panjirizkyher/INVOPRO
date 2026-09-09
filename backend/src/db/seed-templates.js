@@ -76,7 +76,8 @@ async function setVals(tplId, vals) {
 
 // ---- PICKBIN (TASK_GENERATION: each row -> ticket + tx) ----
 const pic = await ensureTemplate('PICKBIN', 'Pickbin Productivity', 'TICKET', 'TASK_GENERATION', 'PUTAWAY', {
-  sheet: 'To be putaway task', headerRow: 1, createsTicket: true, config: { ticket_description: 'Pickbin task', priority_id: 2 },
+  sheet: 'To be putaway task', headerRow: 1, createsTicket: true,
+  config: { ticket_description: 'Pickbin task', priority_id: 2, auto_create_users: true, storage_policy: 'APPEND' },
 });
 await setMaps(pic, [
   { excel_column: 'Article Code', wipms_field: 'sku', required: true },
@@ -91,6 +92,11 @@ await setVals(pic, [
   { rule_type: 'REQUIRED', params: { field: 'employee' }, message: 'Employee wajib' },
   { rule_type: 'EMPLOYEE_EXISTS', params: { field: 'employee' }, message: 'Employee tidak ditemukan' },
 ]);
+// Panji: import TIDAK harus employee terdaftar — auto-create user baru
+await run(
+  'UPDATE productivity_templates SET config_json=? WHERE id=?',
+  [JSON.stringify({ ticket_description: 'Pickbin task', priority_id: 2, auto_create_users: true, storage_policy: 'APPEND' }), pic],
+);
 
 // ---- CYCLE_COUNT (TRANSACTIONAL: 1 row = 1 tx) ----
 // Panji 2026-08-26: format template BERUBAH — kolom Name (employee),

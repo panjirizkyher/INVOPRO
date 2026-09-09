@@ -21,19 +21,17 @@ const selectClass =
 
 function CreateTicket({ onDone }: { onDone: () => void }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [areas, setAreas] = useState<any[]>([]);
   const [taskTypes, setTaskTypes] = useState<any[]>([]);
   const [priorities, setPriorities] = useState<any[]>([]);
   const [form, setForm] = useState({
-    reporter_name: '',
     warehouse_id: '',
     area_id: '',
     task_type_id: '',
     priority_id: '',
     description: '',
-    quantity: '',
-    unit: '',
   });
   const [files, setFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
@@ -73,11 +71,8 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
         warehouse_id: Number(form.warehouse_id),
         area_id: form.area_id ? Number(form.area_id) : undefined,
         description: form.description.trim(),
-        quantity: form.quantity ? Number(form.quantity) : undefined,
-        unit: form.unit || undefined,
       };
-      // free-text reporter (optional — pelapor diisi manual)
-      if (form.reporter_name.trim()) body.reporter_name = form.reporter_name.trim();
+      // Panji: pelapor otomatis = user login (backend pakai req.user.id)
       const res = await api.createTicket(body);
       const id = res?.data?.id ?? res?.id;
       if (id && files.length) {
@@ -104,15 +99,11 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
       <div className="panel space-y-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="ct-reporter" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.reporter')}</label>
-            <Input
-              id="ct-reporter"
-              value={form.reporter_name}
-              onChange={(e) => set('reporter_name', e.target.value)}
-              placeholder="Nama pelapor"
-              maxLength={120}
-            />
-            <p className="mt-1 text-[11px] text-muted-foreground">Diisi oleh pelapor (opsional)</p>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.reporter')}</label>
+            <div className="flex h-9 items-center rounded-md border border-input bg-muted/40 px-3 text-sm font-medium text-foreground">
+              {user?.full_name || user?.email || '—'}
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">Terisi otomatis sesuai user yang login</p>
           </div>
           <div>
             <label htmlFor="ct-warehouse" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.warehouse')}</label>
@@ -142,17 +133,10 @@ function CreateTicket({ onDone }: { onDone: () => void }) {
               {(priorities || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qty / Unit</label>
-            <div className="flex gap-2">
-              <Input className="w-24" placeholder="0" value={form.quantity} onChange={(e) => set('quantity', e.target.value)} inputMode="numeric" />
-              <Input className="w-24" placeholder="Pcs" value={form.unit} onChange={(e) => set('unit', e.target.value)} />
-            </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="ct-description" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.description')}</label>
+            <Textarea id="ct-description" rows={4} value={form.description} onChange={(e) => set('description', e.target.value)} />
           </div>
-        </div>
-        <div>
-          <label htmlFor="ct-description" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.description')}</label>
-          <Textarea id="ct-description" rows={4} value={form.description} onChange={(e) => set('description', e.target.value)} />
         </div>
         <div>
           <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('ticket.upload')}</label>
