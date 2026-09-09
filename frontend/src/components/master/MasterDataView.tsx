@@ -49,6 +49,7 @@ export default function MasterDataView() {
   // edit lengkap task_type (Panji): name + code + category
   const [editRow, setEditRow] = useState<any>(null);
   const [dragId, setDragId] = useState<number | null>(null);
+  const [confirmDel, setConfirmDel] = useState<number | null>(null);
 
   const isTaskType = resource === 'task_type';
 
@@ -57,8 +58,10 @@ export default function MasterDataView() {
     setLoading(true);
     setError(null);
     try {
-      const params: Record<string, unknown> = { perPage: 200, active: 'all' };
+      const params: Record<string, unknown> = { perPage: 200, active: '1' };
       if (resource === 'task_type') { params.sort = 'display_order'; params.order = 'ASC'; }
+      // resource lain tetap tampilkan semua (ada data historis nonaktif)
+      if (resource !== 'task_type') params.active = 'all';
       const res = await api.listMaster(resource, params as any);
       setRows(Array.isArray(res) ? res : (res as any)?.data ?? []);
     } catch (e: any) {
@@ -135,10 +138,10 @@ export default function MasterDataView() {
     }
   };
   const doDelete = async (id: number, name: string) => {
-    if (!window.confirm(`Hapus jenis task "${name}"? (Nonaktifkan — data lama tetap tersimpan)`)) return;
     setSaving(true); setError(null);
     try {
       await api.setMasterStatus('task_type', id, false);
+      setConfirmDel(null);
       await load();
     } catch (e2: any) {
       setError(e2?.message || 'Gagal menghapus');
@@ -280,7 +283,14 @@ export default function MasterDataView() {
                           {c === 'name' && isTaskType && (
                             <span className="flex gap-1.5">
                               <button type="button" onClick={() => openEdit(row)} className="rounded border border-input px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-muted" title="Edit nama/kode/kategori">Edit</button>
-                              <button type="button" onClick={() => doDelete(row.id, String(row.name ?? ''))} className="rounded border border-destructive/40 px-1.5 py-0.5 text-xs font-semibold text-destructive hover:bg-destructive/10" title="Hapus (nonaktifkan)">Hapus</button>
+                              {confirmDel === row.id ? (
+                                <>
+                                  <button type="button" onClick={() => doDelete(row.id, String(row.name ?? ''))} disabled={saving} className="rounded border border-destructive bg-destructive px-1.5 py-0.5 text-xs font-bold text-white hover:opacity-90" title="Klik sekali lagi untuk konfirmasi hapus">Yakin hapus?</button>
+                                  <button type="button" onClick={() => setConfirmDel(null)} className="rounded border border-input px-1.5 py-0.5 text-xs font-semibold text-muted-foreground hover:bg-muted" title="Batal hapus">Batal</button>
+                                </>
+                              ) : (
+                                <button type="button" onClick={() => setConfirmDel(row.id)} className="rounded border border-destructive/40 px-1.5 py-0.5 text-xs font-semibold text-destructive hover:bg-destructive/10" title="Hapus (nonaktifkan)">Hapus</button>
+                              )}
                             </span>
                           )}
                         </span>
