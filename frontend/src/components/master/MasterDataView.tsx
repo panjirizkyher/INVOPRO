@@ -46,13 +46,20 @@ export default function MasterDataView() {
   // inline rename (Panji): edit nama task type / master per baris
   const [editId, setEditId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
+  // edit lengkap task_type (Panji): name + code + category
+  const [editRow, setEditRow] = useState<any>(null);
+  const [dragId, setDragId] = useState<number | null>(null);
+
+  const isTaskType = resource === 'task_type';
 
   const load = async () => {
     if (resource === '__config') { setRows([]); setLoading(false); return; }
     setLoading(true);
     setError(null);
     try {
-      const res = await api.listMaster(resource, { perPage: 200, active: 'all' });
+      const params: Record<string, unknown> = { perPage: 200, active: 'all' };
+      if (resource === 'task_type') { params.sort = 'display_order'; params.order = 'ASC'; }
+      const res = await api.listMaster(resource, params as any);
       setRows(Array.isArray(res) ? res : (res as any)?.data ?? []);
     } catch (e: any) {
       setError(e?.message || 'Gagal memuat data');
@@ -79,10 +86,11 @@ export default function MasterDataView() {
         if (v === '') continue;
         body[k] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
       }
-      // task_type (Panji): code otomatis dari nama bila tidak diisi
+      // task_type (Panji): code otomatis dari nama bila tidak diisi + urutan di akhir
       if (resource === 'task_type' && !body.code && body.name) {
         body.code = String(body.name).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
       }
+      if (resource === 'task_type') body.display_order = rows.length + 1;
       await api.createMaster(resource, body);
       setShowCreate(false); setForm({});
       await load();
@@ -106,6 +114,53 @@ export default function MasterDataView() {
       await load();
     } catch (e2: any) {
       setError(e2?.message || 'Gagal rename');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ---- task_type (Panji): edit lengkap, hapus, drag & drop urutan ----
+  const openEdit = (row: any) => setEditRow({ id: row.id, name: String(row.name ?? ''), code: String(row.code ?? ''), category: String(row.category ?? '') });
+  const saveEditFull = async () => {
+    if (!editRow) return;
+    setSaving(true); setError(null);
+    try {
+      await api.updateMaster('task_type', editRow.id, { name: editRow.name.trim(), code: editRow.code.trim(), category: editRow.category.trim() || null });
+      setEditRow(null);
+      await load();
+    } catch (e2: any) {
+      setError(e2?.message || 'Gagal menyimpan');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const doDelete = async (id: number, name: string) => {
+    if (!window.confirm(`Hapus jenis task "${name}"? (Nonaktifkan — data lama tetap tersimpan)`)) return;
+    setSaving(true); setError(null);
+    try {
+      await api.setMasterStatus('task_type', id, false);
+      await load();
+    } catch (e2: any) {
+      setError(e2?.message || 'Gagal menghapus');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const onDropAt = async (targetId: number) => {
+    if (dragId === null || dragId === targetId) { setDragId(null); return; }
+    const from = rows.findIndex((r) => r.id === dragId);
+    const to = rows.findIndex((r) => r.id === targetId);
+    if (from < 0 || to < 0) { setDragId(null); return; }
+    const next = [...rows];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setDragId(null);
+    setSaving(true); setError(null);
+    try {
+      await Promise.all(next.map((r, i) => api.updateMaster('task_type', r.id, { display_order: i + 1 }).catch(() => null)));
+      await load();
+    } catch (e2: any) {
+      setError(e2?.message || 'Gagal mengurutkan');
     } finally {
       setSaving(false);
     }
@@ -169,39 +224,70 @@ export default function MasterDataView() {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-b last:border-0">
-                <td className="num px-4 py-2.5 text-muted-foreground">{row.id}</td>
-                {cols.map((c) => (
-                  <td key={c} className="px-4 py-2.5">
-                    {c === 'name' && editId === row.id ? (
-                      <span className="flex items-center gap-1.5">
-                        <Input
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditId(null); }}
-                          className="h-8 w-48"
-                          autoFocus
-                        />
-                        <Button size="sm" onClick={saveEdit} disabled={saving}>Simpan</Button>
-                        <Button size="sm" variant="outline" onClick={() => setEditId(null)}>Batal</Button>
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-2">
-                        {String(row[c] ?? '—')}
-                        {c === 'name' && (
-                          <button
-                            type="button"
-                            onClick={() => startEdit(row)}
-                            className="text-xs font-semibold text-accent hover:underline"
-                            title="Rename"
-                          >
-                            ✏️ Rename
-                          </button>
-                        )}
-                      </span>
-                    )}
+              <tr
+                key={row.id}
+                draggable={isTaskType}
+                onDragStart={(e) => { setDragId(row.id); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragOver={(e) => { if (isTaskType) e.preventDefault(); }}
+                onDrop={(e) => { if (isTaskType) { e.preventDefault(); onDropAt(row.id); } }}
+                className={'border-b last:border-0 transition-colors' + (isTaskType ? ' cursor-grab hover:bg-muted/40' : '') + (dragId === row.id ? ' opacity-40' : '')}
+              >
+                <td className="num px-4 py-2.5 text-muted-foreground">
+                  <span className="flex items-center gap-2">
+                    {isTaskType && <span className="text-muted-foreground/50" title="Seret untuk mengurutkan">⠿</span>}
+                    {row.id}
+                  </span>
+                </td>
+                {editRow && editRow.id === row.id && isTaskType ? (
+                  <td colSpan={cols.length} className="px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Label className="sr-only" htmlFor={`e-name-${row.id}`}>Nama</Label>
+                      <Input id={`e-name-${row.id}`} className="h-8 w-44" value={editRow.name} onChange={(e) => setEditRow({ ...editRow, name: e.target.value })} placeholder="Nama" />
+                      <Input className="h-8 w-36" value={editRow.code} onChange={(e) => setEditRow({ ...editRow, code: e.target.value })} placeholder="Kode" />
+                      <Input className="h-8 w-40" value={editRow.category} onChange={(e) => setEditRow({ ...editRow, category: e.target.value })} placeholder="Kategori" />
+                      <Button size="sm" onClick={saveEditFull} disabled={saving || !editRow.name.trim()}>Simpan</Button>
+                      <Button size="sm" variant="outline" onClick={() => setEditRow(null)}>Batal</Button>
+                    </div>
                   </td>
-                ))}
+                ) : (
+                  cols.map((c) => (
+                    <td key={c} className="px-4 py-2.5">
+                      {c === 'name' && editId === row.id && !isTaskType ? (
+                        <span className="flex items-center gap-1.5">
+                          <Input
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditId(null); }}
+                            className="h-8 w-48"
+                            autoFocus
+                          />
+                          <Button size="sm" onClick={saveEdit} disabled={saving}>Simpan</Button>
+                          <Button size="sm" variant="outline" onClick={() => setEditId(null)}>Batal</Button>
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          {String(row[c] ?? '—')}
+                          {c === 'name' && !isTaskType && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(row)}
+                              className="text-xs font-semibold text-accent hover:underline"
+                              title="Rename"
+                            >
+                              ✏️ Rename
+                            </button>
+                          )}
+                          {c === 'name' && isTaskType && (
+                            <span className="flex gap-1.5">
+                              <button type="button" onClick={() => openEdit(row)} className="rounded border border-input px-1.5 py-0.5 text-xs font-semibold text-accent hover:bg-muted" title="Edit nama/kode/kategori">Edit</button>
+                              <button type="button" onClick={() => doDelete(row.id, String(row.name ?? ''))} className="rounded border border-destructive/40 px-1.5 py-0.5 text-xs font-semibold text-destructive hover:bg-destructive/10" title="Hapus (nonaktifkan)">Hapus</button>
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </td>
+                  ))
+                )}
               </tr>
             ))}
             {rows.length === 0 && (

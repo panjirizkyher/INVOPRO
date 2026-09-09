@@ -316,6 +316,8 @@ export const api = {
     request<any>(`/master-data/${resource}/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteMaster: (resource: string, id: number | string) =>
     request<any>(`/master-data/${resource}/${id}`, { method: 'DELETE' }),
+  setMasterStatus: (resource: string, id: number | string, active: boolean) =>
+    request<any>(`/master-data/${resource}/${id}/status`, { method: 'PATCH', body: JSON.stringify({ active }) }),
 
   // ---- Import ----
   importPreview: (module: string, file: File) => {
